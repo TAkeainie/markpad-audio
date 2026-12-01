@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MarkPad 数据查看器</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#151922; --line:#262d3b; --fg:#e7eaf0; --dim:#8792a6; --dim2:#5d6779;
+    --todo:#5b6472; --doing:#e0a83a; --done:#37b26b;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0; background:var(--bg); color:var(--fg);
+       font:13px/1.5 system-ui,"Segoe UI","Microsoft YaHei",sans-serif; height:100vh;
+       display:flex; flex-direction:column; overflow:hidden}
+  header{padding:10px 16px; border-bottom:1px solid var(--line); background:var(--panel);
+         display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+  .brand{font-weight:650}
+  .brand span{color:var(--dim2); font-weight:400; font-size:12px; margin-left:6px}
+  .spacer{flex:1}
+  button{font:inherit; color:var(--fg); background:#1b2130; border:1px solid var(--line);
+         border-radius:7px; padding:5px 11px; cursor:pointer}
+  button:hover{background:#232b3c}
+  button.primary{background:#2b4b7a; border-color:#3a63a0}
+  .drop{margin:16px; border:2px dashed #33405a; border-radius:12px; padding:28px;
+        text-align:center; color:var(--dim); background:#121620}
+  .drop.on{border-color:#4a7fd0; color:#9dc0f0}
+  .stats{display:flex; gap:18px; padding:10px 16px; font-size:12px; color:var(--dim);
+         border-bottom:1px solid var(--line); flex-wrap:wrap}
+  .stats b{color:var(--fg); font-family:var(--mono)}
+  .wrap{flex:1; display:flex; gap:1px; background:var(--line); overflow:hidden}
+  .pane{background:var(--bg); display:flex; flex-direction:column; min-width:0}
+  .pane.table{flex:1.35}
+  .pane.prompt{flex:1}
+  .pane h2{margin:0; padding:8px 12px; font-size:12px; font-weight:600; color:var(--dim);
+           border-bottom:1px solid var(--line); background:var(--panel); display:flex; gap:8px; align-items:center}
+  .scroll{overflow:auto; flex:1}
+  table{width:100%; border-collapse:collapse; font-size:12px}
+  th{position:sticky; top:0; background:var(--panel); color:var(--dim); font-weight:600;
+     text-align:left; padding:6px 10px; border-bottom:1px solid var(--line); z-index:1}
+  td{padding:5px 10px; border-bottom:1px solid #1a1f2b; white-space:nowrap}
+  td.num{font-family:var(--mono); color:#cfd7e6}
+  tr.child td:first-child{padding-left:28px}
+  .chip{display:inline-block; padding:1px 7px; border-radius:5px; font-size:11px; color:#0b0e13; font-weight:600}
+  .chip.todo{background:var(--todo)} .chip.doing{background:var(--doing)} .chip.done{background:var(--done)}
+  .tag{font-size:10.5px; color:#8fb4ea; font-family:var(--mono)}
+  textarea{flex:1; width:100%; resize:none; border:0; outline:none; background:#0c0f15;
+           color:#cfd7e6; font-family:var(--mono); font-size:11.5px; padding:10px 12px; line-height:1.55}
+  .bar{display:flex; gap:8px; padding:8px 12px; border-top:1px solid var(--line); background:var(--panel)}
+  .empty{padding:20px; color:var(--dim2); font-size:12px; line-height:2}
+  .toast{position:fixed; left:50%; bottom:26px; transform:translateX(-50%);
+         background:#202a3d; border:1px solid #33405a; color:#dfe6f3; padding:7px 14px;
+         border-radius:8px; font-size:12px; opacity:0; transition:.18s; pointer-events:none}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">MarkPad<span>数据查看器</span></div>
+  <div class="spacer"></div>
+  <button id="btnOpen">打开 markpad-ai.json</button>
+  <button id="btnCsv">下载 CSV</button>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+</header>
+
+<div class="drop" id="drop">
+  把 MarkPad 导出的 <b>markpad-ai.json</b> 拖到这里，或者点右上角「打开」
+</div>
+
+<div class="stats" id="stats" style="display:none"></div>
+
+<div class="wrap" id="wrap" style="display:none">
+  <section class="pane table">
+    <h2>时间段 <span id="segCount" style="color:var(--dim2);font-weight:400"></span></h2>
+    <div class="scroll"><table id="tbl">
+      <thead><tr><th>名称</th><th>起</th><th>止</th><th>首帧</th><th>尾帧</th><th>帧数</th><th>状态</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </section>
+  <section class="pane prompt">
+    <h2>给 AI 的提示词 <span style="color:var(--dim2);font-weight:400">可直接粘进任何对话</span></h2>
+    <textarea id="prompt" spellcheck="false"></textarea>
+    <div class="bar"><button class="primary" id="btnCopy">复制提示词</button>
+      <button id="btnJson">只看数据</button></div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+var P = null;
+var $ = function(id){ return document.getElementById(id); };
+
+function fmtMs(ms){
+  ms = Math.max(0, Math.round(ms || 0));
+  var h = Math.floor(ms/3600000), m = Math.floor(ms%3600000/60000),
+      s = Math.floor(ms%60000/1000), k = ms%1000;
+  function p(n,w){ n = String(n); while (n.length < w) n = '0'+n; return n; }
+  return (h? h+':' : '') + p(m,2)+':'+p(s,2)+'.'+p(k,3);
+}
+function toast(msg){
+  var t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(function(){ t.classList.remove('show'); }, 1400);
+}
+
+function render(p){
+  if (!p || p.tool !== 'MarkPad'){ toast('这不是 MarkPad 导出的 JSON'); return; }
+  P = p;
+  $('drop').style.display = 'none';
+  $('stats').style.display = 'flex';
+  $('wrap').style.display = 'flex';
+
+  var st = p.stats || {};
+  $('stats').innerHTML =
+    '<span>fps <b>' + p.fps + '</b></span>' +
+    '<span>帧号起点 <b>' + p.frameBase + '</b></span>' +
+    '<span>时长 <b>' + fmtMs(p.durationMs) + '</b></span>' +
+    '<span>段落点 <b>' + (p.paragraphPoints||[]).length + '</b></span>' +
+    '<span>密集点 <b>' + (p.densePoints||[]).length + '</b></span>' +
+    '<span>时间段 <b>' + (st.segments||0) + '</b></span>' +
+    '<span>完成 <b>' + (st.done||0) + '</b> · 在做 <b>' + (st.doing||0) + '</b> · 未做 <b>' + (st.todo||0) + '</b></span>' +
+    '<span>覆盖 <b>' + (st.coveragePct||0) + '%</b></span>' +
+    (p.audioName ? '<span>音频 <b>' + p.audioName + '</b></span>' : '');
+
+  var segs = (p.segments || []).slice();
+  var parents = {};
+  segs.forEach(function(s){ if (s.kind === 'big') parents[s.id] = s; });
+  segs.sort(function(a,b){ return a.startMs - b.startMs || (b.endMs-b.startMs) - (a.endMs-a.startMs); });
+
+  var tb = $('tbl').querySelector('tbody');
+  tb.innerHTML = '';
+  segs.forEach(function(s){
+    var tr = document.createElement('tr');
+    var isChild = s.kind === 'small' && s.parentId && parents[s.parentId];
+    if (isChild) tr.className = 'child';
+    var name = (s.name || '(未命名)') + (s.kind === 'big' ? '  <span class="tag">大段</span>' : '');
+    tr.innerHTML = '<td>' + name + '</td>' +
+      '<td class="num">' + fmtMs(s.startMs) + '</td>' +
+      '<td class="num">' + fmtMs(s.endMs) + '</td>' +
+      '<td class="num">' + s.startFrame + '</td>' +
+      '<td class="num">' + s.lastFrame + '</td>' +
+      '<td class="num">' + s.frameCount + '</td>' +
+      '<td><span class="chip ' + s.state + '">' + ({todo:'未做',doing:'在做',done:'已完成'}[s.state]||s.state) + '</span></td>';
+    tb.appendChild(tr);
+  });
+  $('segCount').textContent = segs.length + ' 条（大段会把小段收进去，这里平铺显示）';
+
+  $('prompt').value = buildPrompt(p);
+}
+
+function buildPrompt(p){
+  var st = p.stats || {};
+  var segs = (p.segments || []).map(function(s){
+    return { 名称: s.name || '', 类型: s.kind === 'big' ? '大段' : '小段', 父段: s.parentId || null,
+             起: s.startMs, 止: s.endMs, 首帧: s.startFrame, 尾帧: s.lastFrame, 帧数: s.frameCount, 状态: s.state };
+  });
+  var lines = [];
+  lines.push('下面是一份音乐分段表（由 MarkPad 导出）。');
+  lines.push('约定：');
+  lines.push('· 时间单位是毫秒；帧号 = round(ms * fps / 1000) + frameBase，这里 fps=' + p.fps + '，frameBase=' + p.frameBase);
+  lines.push('· 段是半开区间 [起, 止)：止属于下一段的首帧，帧数 = 尾帧 + 1 - 首帧 的位置关系见 frameCount');
+  lines.push('· 类型 small=相邻两个段落点之间；big=跨多个段落点、把小段收在里面（父段字段指向它）');
+  lines.push('· 状态 todo / doing / done，大段的状态由里面小段算出');
+  lines.push('· 段落点是段落边界，密集点是短时间里的鼓点');
+  lines.push('');
+  lines.push('总览：' + JSON.stringify({
+    时长ms: p.durationMs, 段落点: (p.paragraphPoints||[]).length, 密集点: (p.densePoints||[]).length,
+    时间段: st.segments, 完成: st.done, 在做: st.doing, 未做: st.todo, 覆盖率: st.coveragePct + '%'
+  }));
+  if ((p.gaps||[]).length) lines.push('空档（没有段落覆盖的时间）：' + JSON.stringify(p.gaps));
+  lines.push('');
+  lines.push('时间段数据：');
+  lines.push(JSON.stringify(segs, null, 1));
+  lines.push('');
+  lines.push('请帮我：');
+  lines.push('1. 列出还没做完的段落，按时间顺序，并说明各自的帧范围');
+  lines.push('2. 指出时间轴上的空档和可疑的重叠');
+  lines.push('3. 结合密集点密度，给一个合理的制作顺序建议');
+  return lines.join('\n');
+}
+
+function loadFile(f){
+  if (!f) return;
+  f.text().then(function(txt){
+    var p;
+    try { p = JSON.parse(txt); } catch (e){ toast('JSON 解析失败'); return; }
+    render(p);
+  });
+}
+
+$('file').addEventListener('change', function(e){ loadFile(e.target.files[0]); e.target.value=''; });
+$('btnOpen').addEventListener('click', function(){ $('file').click(); });
+
+var drop = $('drop');
+window.addEventListener('dragover', function(e){ e.preventDefault(); drop.classList.add('on'); });
+window.addEventListener('dragleave', function(e){ if (!e.relatedTarget) drop.classList.remove('on'); });
+window.addEventListener('drop', function(e){
+  e.preventDefault(); drop.classList.remove('on');
+  loadFile(e.dataTransfer.files[0]);
+});
+
+$('btnCopy').addEventListener('click', function(){
+  var ta = $('prompt');
+  ta.select();
+  if (navigator.clipboard) navigator.clipboard.writeText(ta.value).then(function(){ toast('已复制'); }, fallback);
+  else fallback();
+  function fallback(){ try { document.execCommand('copy'); toast('已复制'); } catch(e){ toast('复制失败，手动选择吧'); } }
+});
+
+$('btnJson').addEventListener('click', function(){
+  if (!P) return;
+  $('prompt').value = JSON.stringify(P, null, 2);
+  toast('已切换成原始数据');
+});
+
+$('btnCsv').addEventListener('click', function(){
+  if (!P){ toast('先打开一个 JSON'); return; }
+  var head = ['名称','类型','起ms','止ms','首帧','尾帧','帧数','状态'];
+  var lines = [head.join(',')];
+  (P.segments||[]).forEach(function(s){
+    var nm = '"' + String(s.name||'').replace(/"/g,'""') + '"';
+    lines.push([nm, s.kind, s.startMs, s.endMs, s.startFrame, s.lastFrame, s.frameCount, s.state].join(','));
+  });
+  var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type:'text/csv;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'markpad-segments.csv';
+  a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 3000);
+  toast('已导出 CSV');
+});
+
+// 测试用入口
+window.__render = render;
+</script>
+</body>
+</html>

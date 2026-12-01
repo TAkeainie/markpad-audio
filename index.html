@@ -1,0 +1,2503 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MarkPad · 段落标记台</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#151922; --panel2:#1b2130; --line:#262d3b;
+    --fg:#e7eaf0; --dim:#8792a6; --dim2:#5d6779;
+    --a:#f0a33c; --b:#38c6d9;
+    --todo:#5b6472; --doing:#e0a83a; --done:#37b26b; --gap:#b8434f;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--fg);
+    font:13px/1.45 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+    display:flex; flex-direction:column; overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  .mono{font-family:var(--mono); font-variant-numeric:tabular-nums}
+  header{
+    display:flex; align-items:center; gap:8px; padding:9px 14px;
+    border-bottom:1px solid var(--line); background:var(--panel); flex:0 0 auto; flex-wrap:wrap;
+  }
+  .brand{font-weight:650; letter-spacing:.2px}
+  .brand .sub{color:var(--dim2); font-weight:400; margin-left:6px; font-size:12px}
+  .filename{
+    color:var(--dim); font-size:12px; max-width:340px; overflow:hidden;
+    text-overflow:ellipsis; white-space:nowrap; font-family:var(--mono);
+  }
+  .spacer{flex:1}
+  button, .btn{
+    font:inherit; color:var(--fg); background:var(--panel2); border:1px solid var(--line);
+    border-radius:7px; padding:5px 10px; cursor:pointer; user-select:none; white-space:nowrap;
+  }
+  button:hover, .btn:hover{background:#232b3c; border-color:#33405a}
+  button:active{transform:translateY(1px)}
+  button.primary{background:#2b4b7a; border-color:#3a63a0}
+  button.primary:hover{background:#33578d}
+  button.danger:hover{background:#5a2530; border-color:#8c3548; color:#ffd7de}
+  button:disabled{opacity:.4; cursor:default}
+  .transport{
+    display:flex; align-items:center; gap:8px; padding:7px 14px;
+    border-bottom:1px solid var(--line); background:var(--panel); flex:0 0 auto; flex-wrap:wrap;
+  }
+  .clock{
+    font-family:var(--mono); font-size:20px; letter-spacing:.5px; min-width:120px;
+    color:#fff; padding:0 2px;
+  }
+  .clock.live{color:#8fe3ff}
+  input.mono, input[type=text], input[type=number], select{
+    background:#0c0f15; border:1px solid var(--line); color:var(--fg);
+    border-radius:6px; padding:4px 7px; font-family:var(--mono); font-size:12px;
+  }
+  select{font-family:inherit; padding:4px 4px}
+  input:focus, select:focus{outline:none; border-color:#4a7fd0; box-shadow:0 0 0 2px #4a7fd033}
+  input[type=number]{width:62px}
+  .lbl{color:var(--dim2); font-size:11.5px; white-space:nowrap}
+  .hint{color:var(--dim2); font-size:11.5px}
+  kbd{
+    font-family:var(--mono); font-size:10.5px; background:#0c0f15; border:1px solid var(--line);
+    border-bottom-width:2px; border-radius:4px; padding:1px 4px; color:var(--dim);
+  }
+  .seg2{display:inline-flex; border:1px solid var(--line); border-radius:7px; overflow:hidden}
+  .seg2 button{border:0; border-radius:0; background:transparent; padding:4px 9px; font-size:11.5px; color:var(--dim)}
+  .seg2 button.on{background:#2b4b7a; color:#fff}
+  .detail{
+    display:flex; align-items:center; gap:12px; padding:6px 14px; flex:0 0 auto;
+    border-bottom:1px solid var(--line); background:#12161e; font-size:12px;
+    color:var(--dim); overflow:hidden; white-space:nowrap;
+  }
+  .detail b{color:var(--fg); font-weight:600}
+  .detail .k{color:var(--dim2)}
+  .detail .v{color:#cfd7e6; font-family:var(--mono); font-variant-numeric:tabular-nums}
+  .detail .v.hi{color:#ffd08a}
+  .detail .v.fr{color:#8fb4ea}
+  .canvas-wrap{position:relative; flex:0 0 auto; background:#0b0d12; border-bottom:1px solid var(--line)}
+  .ruler-labels{position:absolute; left:0; top:0; right:0; height:22px; pointer-events:none; overflow:hidden}
+  .ruler-labels span{
+    position:absolute; top:1px; font:10px ui-monospace, Consolas, monospace;
+    color:#6b7789; white-space:nowrap; letter-spacing:.2px;
+  }
+  #overview{display:block; width:100%; height:30px; cursor:ew-resize}
+  #wave{display:block; width:100%; height:210px; cursor:crosshair; touch-action:none}
+  .cols{flex:1; display:flex; gap:1px; background:var(--line); min-height:0; overflow:hidden}
+  .panel{background:var(--bg); display:flex; flex-direction:column; min-width:0; min-height:0}
+  .p-seg{flex:1.55}
+  .p-a{flex:1}
+  .p-b{flex:1}
+  .panel h2{
+    margin:0; padding:7px 12px; font-size:12px; font-weight:600; color:var(--dim);
+    display:flex; align-items:center; gap:8px; border-bottom:1px solid var(--line); flex:0 0 auto;
+    background:var(--panel);
+  }
+  .panel h2 .stat{color:var(--dim2); font-weight:400; font-family:var(--mono); font-size:11px}
+  .toolbar{
+    display:flex; gap:6px; padding:7px 10px; align-items:center; flex-wrap:wrap;
+    border-bottom:1px solid var(--line); flex:0 0 auto;
+  }
+  .tab{padding:3px 9px; border-radius:999px; font-size:11.5px; border:1px solid transparent;
+       background:transparent; color:var(--dim); cursor:pointer}
+  .tab.on{background:var(--panel2); color:var(--fg); border-color:var(--line)}
+  .tab:hover{color:var(--fg)}
+  .tab.gap.on{background:#3a1a20; color:#ffb3bd; border-color:#7a2b37}
+  .chk{display:inline-flex; align-items:center; gap:5px; color:var(--dim); font-size:11.5px; cursor:pointer; user-select:none}
+  .chk input{accent-color:#4a7fd0}
+  .list{overflow:auto; flex:1; padding:4px 0 40px}
+  .row{
+    display:flex; align-items:center; gap:7px; padding:5px 10px;
+    border-bottom:1px solid #1a1f2b; cursor:default;
+  }
+  .row:hover{background:#141926}
+  .row.sel{background:#1b2438; box-shadow:inset 2px 0 0 #4a7fd0}
+  .row.gap{color:var(--dim2)}
+  .row.child{padding-left:28px; background:#11161f}
+  .row.child:hover{background:#161d29}
+  .exp{border:0; background:transparent; color:var(--dim); cursor:pointer; padding:0 2px;
+       font-size:11px; line-height:1; border-radius:3px}
+  .exp:hover{color:#fff; background:#232b3c}
+  .badge.sum{color:#8fb4ea}
+  .row.gap .t{color:#c9808a}
+  .chip{
+    border:0; border-radius:5px; padding:2px 7px; font-size:11px; cursor:pointer;
+    color:#0d1016; font-weight:600; min-width:52px; text-align:center;
+  }
+  .chip.todo{background:var(--todo); color:#0b0e13}
+  .chip.doing{background:var(--doing)}
+  .chip.done{background:var(--done)}
+  .chip.gapchip{background:#3a1a20; color:#ffb3bd; cursor:default}
+  .t{font-family:var(--mono); font-size:11.5px; color:var(--dim)}
+  .t.hot{color:#cfd7e6}
+  .arr{color:var(--dim2); font-size:11px}
+  .dur{font-family:var(--mono); font-size:11px; color:var(--dim2); min-width:52px; text-align:right}
+  .fr{font-family:var(--mono); font-size:10.5px; color:#6f8dbd; min-width:44px; text-align:right}
+  .name{
+    flex:1; min-width:36px; background:transparent; border:1px solid transparent;
+    padding:2px 5px; border-radius:5px; font-family:inherit; font-size:12px; color:var(--fg);
+  }
+  .name:hover{border-color:var(--line)}
+  .name:focus{background:#0c0f15; border-color:#4a7fd0}
+  .name::placeholder{color:#414b5c}
+  .badge{font-size:10.5px; color:var(--b); font-family:var(--mono); opacity:.85; white-space:nowrap}
+  .del{
+    border:0; background:transparent; color:#4b5567; cursor:pointer; font-size:14px;
+    padding:0 3px; line-height:1; border-radius:4px; opacity:0;
+  }
+  .row:hover .del{opacity:1}
+  .del:hover{color:#ff8a9b}
+  .mkdot{width:8px; height:8px; border-radius:2px; flex:0 0 auto}
+  .mkdot.A{background:var(--a)} .mkdot.B{background:var(--b); transform:rotate(45deg)}
+  .idx{font-family:var(--mono); font-size:10.5px; color:var(--dim2); min-width:24px}
+  .empty{padding:26px 16px; color:var(--dim2); font-size:12px; text-align:center; line-height:1.9}
+  .empty b{color:var(--dim)}
+  .foot{
+    display:flex; gap:12px; align-items:center; padding:5px 14px; border-top:1px solid var(--line);
+    background:var(--panel); color:var(--dim2); font-size:11px; flex:0 0 auto; flex-wrap:wrap;
+  }
+  .selhint{color:#8fb4ea}
+  .toast{
+    position:fixed; left:50%; bottom:34px; transform:translateX(-50%) translateY(8px);
+    background:#202a3d; border:1px solid #33405a; color:#dfe6f3; padding:7px 14px;
+    border-radius:8px; font-size:12px; opacity:0; pointer-events:none; transition:.18s;
+    box-shadow:0 8px 24px #0007; z-index:50;
+  }
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+  .drop{
+    position:fixed; inset:0; background:#0b0d12e6; border:2px dashed #4a7fd0; z-index:40;
+    display:none; align-items:center; justify-content:center; font-size:16px; color:#9dc0f0;
+  }
+  .drop.on{display:flex}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">MarkPad<span class="sub">段落标记台</span></div>
+  <div class="filename" id="fileName">未加载音频（也可以直接在空时间轴上打标记）</div>
+  <div class="spacer"></div>
+  <label class="btn" for="audioFile">加载音频</label>
+  <input type="file" id="audioFile" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a" hidden>
+  <button id="btnResume" class="btn" style="display:none" title="从浏览器本地恢复上一次的标记（音频要重新加载）">继续上次</button>
+  <label class="btn" for="jsonFile">载入工程</label>
+  <input type="file" id="jsonFile" accept=".json,application/json" hidden>
+  <button id="btnSave">存工程</button>
+  <button id="btnCues">导出 cues.json</button>
+  <button id="btnAi" title="导出带字段说明的 JSON，直接丢给 AI 分析">导出给 AI</button>
+  <button id="btnCsv">导出表格</button>
+  <button id="btnClear" class="danger">清空</button>
+</header>
+
+<div class="transport">
+  <button id="btnPlay" title="播放 / 暂停（空格）">▶</button>
+  <button id="btnToStart" title="回到开头">⏮</button>
+  <div class="clock mono" id="clock">00:00.000</div>
+  <input type="text" id="posInput" class="mono" style="width:92px" placeholder="00:00.000" title="输入时间码回车跳转">
+  <div class="lbl">帧率</div>
+  <input type="number" id="fpsInput" min="1" max="240" step="0.001" value="24" title="帧率（可小数，按非丢帧计算）">
+  <div class="lbl">帧号起点</div>
+  <select id="baseSel" title="AE 从 0 开始，Blender 从 1 开始">
+    <option value="0">0 · AE</option>
+    <option value="1">1 · Blender</option>
+  </select>
+  <div class="seg2" id="modeSeg">
+    <button data-mode="ms" class="on">毫秒</button>
+    <button data-mode="tc">时码</button>
+  </div>
+  <div class="lbl">倍速</div>
+  <select id="rateSel" title="播放速度（Signalsmith Stretch，保调、实时；需要「启动 MarkPad.bat」">
+    <option value="0.5">0.5×</option>
+    <option value="0.75">0.75×</option>
+    <option value="1" selected>1×</option>
+    <option value="1.25">1.25×</option>
+    <option value="1.5">1.5×</option>
+    <option value="2">2×</option>
+  </select>
+  <span class="hint"><kbd>A</kbd> 段落点 · <kbd>S</kbd> 密集点 · <kbd>N</kbd> 下一个未完成</span>
+  <div class="spacer"></div>
+  <label class="chk" title="波形按 2x 像素绘制，更清晰但更吃显卡（高分屏卡就关掉）"><input type="checkbox" id="hiRes">高清</label>
+  <label class="lbl">总长 <input type="text" id="durInput" class="mono" style="width:76px" title="无音频时手动设定时间轴长度"></label>
+  <button id="btnZoomOut" title="缩小">−</button>
+  <button id="btnZoomIn" title="放大">+</button>
+  <button id="btnFit" title="全览（F）">全览</button>
+</div>
+
+<div class="detail" id="detail"></div>
+
+<div class="canvas-wrap"><canvas id="overview"></canvas></div>
+<div class="canvas-wrap">
+  <canvas id="wave"></canvas>
+  <div class="ruler-labels" id="rulerLabels"></div>
+</div>
+
+<div class="cols">
+  <section class="panel p-seg">
+    <h2>段落 <span class="stat" id="segStat"></span></h2>
+    <div class="toolbar" id="segTools">
+      <button class="tab on" data-filter="all">全部</button>
+      <button class="tab" data-filter="todo">未做</button>
+      <button class="tab" data-filter="doing">在做</button>
+      <button class="tab" data-filter="done">已完成</button>
+      <button class="tab gap" data-filter="gap" title="列出没有段落覆盖的时间段">空档</button>
+      <input type="text" id="search" placeholder="搜名字 / 时间码" style="flex:1;min-width:70px;font-family:inherit">
+      <label class="chk" title="勾上后，A/S 两个列表只显示选中时间段里的点"><input type="checkbox" id="isolate"> 专注模式</label>
+      <button id="btnAuto" title="把相邻的两个段落点两两成段">按相邻段落点生成</button>
+    </div>
+    <div class="list" id="segList"></div>
+  </section>
+
+  <section class="panel p-a">
+    <h2>段落点 <span class="stat" id="aStat"></span></h2>
+    <div class="toolbar"><span class="hint">点两行 A 就能成段</span></div>
+    <div class="list" id="aList"></div>
+  </section>
+
+  <section class="panel p-b">
+    <h2>密集点 <span class="stat" id="bStat"></span>
+      <button id="btnPoints" style="margin-left:auto;font-size:11px;padding:2px 8px" title="导出所有卡点的帧号（AE / Blender 直接用）">导出</button>
+    </h2>
+    <div class="toolbar"><span class="hint">落在段内的密集点会显示在段落行里</span></div>
+    <div class="list" id="bList"></div>
+  </section>
+</div>
+
+<div class="foot">
+  <span id="footSel" class="selhint"></span>
+  <span class="spacer" style="flex:1"></span>
+  <span>左键定位/擦洗 · 右键拖动平移 · 滚轮缩放 · 拖顶部标记改时间 · <kbd>Ctrl</kbd>+<kbd>Z</kbd> 撤销</span>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="drop" id="drop">松开导入音频 / 工程 JSON</div>
+
+<script src="SignalsmithStretch.js"></script>
+<script>
+'use strict';
+
+/* ============================================================
+   纯逻辑（可单独测试）
+   ============================================================ */
+// #### LOGIC BEGIN
+
+var STATE = {
+  todo:  { label: '未做',   color: '#5b6472' },
+  doing: { label: '在做',   color: '#e0a83a' },
+  done:  { label: '已完成', color: '#37b26b' }
+};
+var STATE_ORDER = ['todo', 'doing', 'done'];
+
+function uid(){ return Math.random().toString(36).slice(2, 9); }
+function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+function pad(n, w){ n = String(n); while (n.length < w) n = '0' + n; return n; }
+
+// 毫秒 -> 00:12.345
+function fmt(ms){
+  ms = Math.max(0, Math.round(ms || 0));
+  var h = Math.floor(ms / 3600000),
+      m = Math.floor(ms % 3600000 / 60000),
+      s = Math.floor(ms % 60000 / 1000),
+      k = ms % 1000;
+  return (h ? h + ':' : '') + pad(m, 2) + ':' + pad(s, 2) + '.' + pad(k, 3);
+}
+
+function fmtShort(ms, step){
+  ms = Math.max(0, Math.round(ms || 0));
+  var h = Math.floor(ms / 3600000),
+      m = Math.floor(ms % 3600000 / 60000),
+      s = Math.floor(ms % 60000 / 1000),
+      k = ms % 1000;
+  var head = (h ? h + ':' : '') + pad(m, 2) + ':' + pad(s, 2);
+  return step >= 1000 ? head : head + '.' + pad(k, 3);
+}
+
+// "12.345" / "0:12.345" / "1:02:03.456" -> ms
+function parseTime(str){
+  if (str == null) return null;
+  var t = String(str).trim().replace(/,/g, '.');
+  if (!t) return null;
+  var m = t.match(/^(\d+(?::\d+){0,2})(?:\.(\d{1,3}))?$/);
+  if (!m) return null;
+  var parts = m[1].split(':').map(Number), frac = 0;
+  if (m[2]) frac = Number((m[2] + '000').slice(0, 3));
+  var secs = 0;
+  if (parts.length === 3) secs = parts[0] * 3600 + parts[1] * 60 + parts[2];
+  else if (parts.length === 2) secs = parts[0] * 60 + parts[1];
+  else secs = parts[0];
+  return Math.round(secs * 1000) + frac;
+}
+
+// 毫秒 -> 帧号（含帧号起点：AE=0 / Blender=1）
+function frameAt(ms, fps, base){
+  if (!(fps > 0)) return 0;
+  return Math.round(ms * fps / 1000) + (base || 0);
+}
+
+// 帧号 -> 毫秒
+function msAtFrame(f, fps, base){
+  if (!(fps > 0)) return 0;
+  return (f - (base || 0)) * 1000 / fps;
+}
+
+// 当前位置输入：时码模式下接受 00:12:08 / 1:02:03:12（分:秒:帧），其余交给 parseTime
+function parsePos(str, fps, mode){
+  if (mode === 'tc'){
+    var t = String(str == null ? '' : str).trim();
+    var m = t.match(/^(\d+(?::\d+){1,2}):(\d{1,3})$/);   // 至少三组才算时码
+    if (m){
+      var parts = m[1].split(':').map(Number), ff = Number(m[2]);
+      if (ff >= Math.ceil(fps)) return null;
+      var secs = parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2]
+               : parts.length === 2 ? parts[0] * 60 + parts[1]
+               : parts[0];
+      return Math.round((secs + ff / fps) * 1000);
+    }
+  }
+  return parseTime(str);
+}
+
+// 毫秒 -> 00:12:08（分:秒:帧，非丢帧）
+function tc(ms, fps){
+  fps = fps > 0 ? fps : 24;
+  var f = Math.round(ms * fps / 1000);
+  var sec = Math.floor(f / fps);
+  var ff = Math.floor(f - sec * fps);
+  var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return (h ? h + ':' : '') + pad(m, 2) + ':' + pad(s, 2) + ':' + pad(ff, 2);
+}
+
+function sortMarkers(st){
+  st.markers.sort(function(a, b){ return a.t - b.t || (a.type < b.type ? -1 : a.type > b.type ? 1 : 0); });
+}
+
+function addMarker(st, type, t, label){
+  t = Math.round(t);
+  if (isNaN(t)) return { ok: false, reason: 'NaN' };
+  t = clamp(t, 0, st.durationMs);
+  var dup = st.markers.filter(function(m){ return m.type === type && Math.abs(m.t - t) < 1; })[0];
+  if (dup) return { ok: false, reason: 'dup', id: dup.id };
+  var mk = { id: uid(), type: type, t: t, label: label || '' };
+  st.markers.push(mk);
+  sortMarkers(st);
+  return { ok: true, id: mk.id };
+}
+
+function removeMarker(st, id){
+  var before = st.markers.length;
+  st.markers = st.markers.filter(function(m){ return m.id !== id; });
+  st.segments = st.segments.filter(function(s){ return s.a !== id && s.b !== id; });
+  return before !== st.markers.length;
+}
+
+function segTimes(st, seg){
+  var a = null, b = null;
+  for (var i = 0; i < st.markers.length; i++){
+    if (st.markers[i].id === seg.a) a = st.markers[i];
+    if (st.markers[i].id === seg.b) b = st.markers[i];
+  }
+  if (!a || !b) return null;
+  return a.t <= b.t ? { s: a.t, e: b.t } : { s: b.t, e: a.t };
+}
+
+// 段的帧信息：末尾点是下一段首帧，所以帧数 = 尾帧 - 首帧（半开区间）
+function segFrames(st, seg, fps, base){
+  var tt = segTimes(st, seg);
+  if (!tt) return null;
+  var f0 = frameAt(tt.s, fps, base), f1 = frameAt(tt.e, fps, base);
+  return { s: tt.s, e: tt.e, f0: f0, f1: f1, last: f1 - 1, count: Math.max(0, f1 - f0), dur: tt.e - tt.s };
+}
+
+function findSeg(st, idA, idB){
+  for (var i = 0; i < st.segments.length; i++){
+    var s = st.segments[i];
+    if ((s.a === idA && s.b === idB) || (s.a === idB && s.b === idA)) return s;
+  }
+  return null;
+}
+
+function makeSegment(st, idA, idB){
+  var a = null, b = null;
+  for (var i = 0; i < st.markers.length; i++){
+    if (st.markers[i].id === idA) a = st.markers[i];
+    if (st.markers[i].id === idB) b = st.markers[i];
+  }
+  if (!a || !b) return { ok: false, reason: 'missing' };
+  if (a.type !== 'A' || b.type !== 'A') return { ok: false, reason: 'notA' };
+  if (a.id === b.id) return { ok: false, reason: 'same' };
+  if (findSeg(st, a.id, b.id)) return { ok: false, reason: 'exists' };
+  var seg = { id: uid(), a: a.id, b: b.id, state: 'todo', name: '' };
+  st.segments.push(seg);
+  sortSegments(st);
+  return { ok: true, id: seg.id };
+}
+
+function sortSegments(st){
+  st.segments.sort(function(x, y){
+    var tx = segTimes(st, x), ty = segTimes(st, y);
+    return (tx ? tx.s : 0) - (ty ? ty.s : 0);
+  });
+}
+
+function autoSegments(st){
+  var A = st.markers.filter(function(m){ return m.type === 'A'; }).sort(function(p, q){ return p.t - q.t; });
+  var made = 0, skipped = 0;
+  for (var i = 0; i + 1 < A.length; i++){
+    var r = makeSegment(st, A[i].id, A[i + 1].id);
+    if (r.ok) made++; else skipped++;
+  }
+  return { made: made, skipped: skipped, total: Math.max(0, A.length - 1) };
+}
+
+function segBcount(st, seg){
+  var tt = segTimes(st, seg);
+  if (!tt) return 0;
+  var n = 0;
+  for (var i = 0; i < st.markers.length; i++){
+    var m = st.markers[i];
+    if (m.type === 'B' && m.t >= tt.s && m.t <= tt.e) n++;
+  }
+  return n;
+}
+
+// 没被任何段落覆盖的时间段（>= 最小长度）
+function gaps(st, minMs){
+  minMs = minMs == null ? 80 : minMs;
+  var iv = [];
+  for (var i = 0; i < st.segments.length; i++){
+    var tt = segTimes(st, st.segments[i]);
+    if (tt && tt.e > tt.s) iv.push([tt.s, tt.e]);
+  }
+  iv.sort(function(p, q){ return p[0] - q[0]; });
+  var out = [], cur = 0;
+  for (var j = 0; j < iv.length; j++){
+    if (iv[j][0] > cur) out.push({ s: cur, e: iv[j][0] });
+    if (iv[j][1] > cur) cur = iv[j][1];
+  }
+  if (cur < st.durationMs) out.push({ s: cur, e: st.durationMs });
+  return out.filter(function(g){ return g.e - g.s >= minMs; });
+}
+
+function coverage(st){
+  var total = 0, gs = gaps(st, 0);
+  for (var i = 0; i < gs.length; i++) total += gs[i].e - gs[i].s;
+  return st.durationMs > 0 ? 1 - total / st.durationMs : 0;
+}
+
+function filterSegments(st, filter, q){
+  var ql = String(q || '').trim().toLowerCase();
+  var out = [];
+  for (var i = 0; i < st.segments.length; i++){
+    var s = st.segments[i];
+    if (filter && filter !== 'all' && s.state !== filter) continue;
+    if (ql){
+      var tt = segTimes(st, s);
+      var hay = (s.name || '') + ' ' + (tt ? fmt(tt.s) + ' ' + fmt(tt.e) : '');
+      if (hay.toLowerCase().indexOf(ql) < 0) continue;
+    }
+    out.push(s);
+  }
+  return out;
+}
+
+function nextTodo(st, fromMs){
+  var list = [];
+  for (var i = 0; i < st.segments.length; i++){
+    var tt = segTimes(st, st.segments[i]);
+    if (tt) list.push({ seg: st.segments[i], t: tt });
+  }
+  list.sort(function(p, q){ return p.t.s - q.t.s; });
+  for (var j = 0; j < list.length; j++){
+    if (list[j].seg.state !== 'done' && list[j].t.s > fromMs + 1) return list[j].seg;
+  }
+  for (var k = 0; k < list.length; k++){
+    if (list[k].seg.state !== 'done') return list[k].seg;
+  }
+  return null;
+}
+
+function exportCues(st, fps, onlyDone){
+  var arr = [];
+  for (var i = 0; i < st.segments.length; i++){
+    if (onlyDone && st.segments[i].state !== 'done') continue;
+    var tt = segTimes(st, st.segments[i]);
+    if (tt) arr.push({ seg: st.segments[i], t: tt });
+  }
+  arr.sort(function(p, q){ return p.t.s - q.t.s; });
+  var cues = arr.map(function(x, i){
+    var nm = (x.seg.name || '').trim();
+    if (!nm) nm = 'S' + pad(i + 1, 2);
+    return { name: nm, start: +(x.t.s / 1000).toFixed(3), end: +(x.t.e / 1000).toFixed(3) };
+  });
+  return {
+    audio: '', fps: fps || 24,
+    master_scene: 'MASTER', template_scene: 'S00_TEMPLATE',
+    section_timeline: 'local', audio_in_sections: true, cues: cues
+  };
+}
+
+// 给 AE / Blender 抄的表格
+function exportRows(st, fps, base){
+  var arr = [];
+  for (var i = 0; i < st.segments.length; i++){
+    var f = segFrames(st, st.segments[i], fps, base);
+    if (!f) continue;
+    arr.push({ seg: st.segments[i], f: f });
+  }
+  arr.sort(function(p, q){ return p.f.s - q.f.s; });
+  return arr.map(function(x, i){
+    return {
+      name: (x.seg.name || '').trim() || ('S' + pad(i + 1, 2)),
+      startMs: x.f.s, endMs: x.f.e,
+      startTc: fmt(x.f.s), endTc: fmt(x.f.e),
+      startFrame: x.f.f0, endFrame: x.f.f1, lastFrame: x.f.last,
+      frameCount: x.f.count, state: STATE[x.seg.state] ? STATE[x.seg.state].label : x.seg.state
+    };
+  });
+}
+
+function toCsv(rows){
+  var head = ['段落', '起ms', '止ms', '起时码', '止时码', '首帧', '尾帧(不含)', '尾帧(含)', '帧数', '状态'];
+  var lines = [head.join(',')];
+  for (var i = 0; i < rows.length; i++){
+    var r = rows[i];
+    var name = '"' + String(r.name).replace(/"/g, '""') + '"';
+    lines.push([name, r.startMs, r.endMs, r.startTc, r.endTc,
+                r.startFrame, r.endFrame, r.lastFrame, r.frameCount, '"' + r.state + '"'].join(','));
+  }
+  return lines.join('\r\n');
+}
+
+// —— WSOLA 时间伸缩（变速不变调）——
+// 分片推进：每次 step(帧数) 处理若干帧，方便大文件不卡界面
+function hannWin(n){
+  var w = new Float32Array(n);
+  for (var i = 0; i < n; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n);
+  return w;
+}
+
+function createStretcher(src, rate, opts){
+  opts = opts || {};
+  var N = opts.N || 2048;         // 帧长：比 1024 长一档，拼接点更少
+  var OF = opts.OF || 2;          // 重叠倍数：2 = 50%（WSOLA 的标配，叠太多会互相干涉）
+  var S = opts.S || 512;          // 搜索半径（约 10ms，盖得住人声基音）
+  var D = opts.D || 8;            // 粗搜抽稀
+  var Hs = Math.round(N / OF), Ha = Hs * rate, n = src.length;
+  var win = hannWin(N);
+  var outLen = Math.max(N, Math.ceil(n / rate) + N);
+  var out = new Float32Array(outLen);
+  var wsum = new Float32Array(outLen);       // 累加窗权重，最后归一化
+  var prevIn = 0, omega = 0, p = Hs, done = false, i, k;
+
+  for (i = 0; i < N && i < n; i++){
+    out[i] += src[i] * win[i];
+    wsum[i] += win[i];
+  }
+
+  return {
+    out: out,
+    step: function(frames){
+      for (var f = 0; f < frames && !done; f++){
+        if (p + N >= outLen) { done = true; break; }
+        var target = prevIn + Hs;
+        if (target + Hs >= n) { done = true; break; }
+
+        var best = 0, bestScore = -Infinity, d, c, s2;
+        for (d = -S; d <= S; d += D){
+          c = Math.round(omega + Ha + d);
+          if (c < 0 || c + N >= n) continue;
+          s2 = 0;
+          for (k = 0; k < Hs; k += D) s2 += src[c + k] * src[target + k];
+          if (s2 > bestScore){ bestScore = s2; best = d; }
+        }
+        for (d = best - D + 1; d <= best + D - 1; d++){
+          var c2 = Math.round(omega + Ha + d);
+          if (c2 < 0 || c2 + N >= n) continue;
+          var s3 = 0;
+          for (k = 0; k < Hs; k++) s3 += src[c2 + k] * src[target + k];
+          if (s3 > bestScore){ bestScore = s3; best = d; }
+        }
+
+        var cc = Math.round(omega + Ha + best);
+        if (cc < 0 || cc + N >= n) { done = true; break; }
+        for (k = 0; k < N; k++){
+          var w = win[k];
+          out[p + k] += src[cc + k] * w;
+          wsum[p + k] += w;
+        }
+        prevIn = cc;
+        omega += Ha;
+        p += Hs;
+      }
+      return done;
+    },
+    done: function(){ return done; },
+    progress: function(){ return Math.min(1, p / outLen); },
+    result: function(){
+      var len = Math.round(n / rate);
+      for (var q = 0; q < len; q++){
+        var ws = wsum[q];
+        out[q] = ws > 0.001 ? out[q] / ws : out[q];
+      }
+      return out.subarray(0, len);
+    }
+  };
+}
+
+// —— 大 / 小时间段 ——
+function aOrder(st){
+  var A = st.markers.filter(function(m){ return m.type === 'A'; }).sort(function(a, b){ return a.t - b.t; });
+  var map = {};
+  for (var i = 0; i < A.length; i++) map[A[i].id] = i;
+  return map;
+}
+
+function segSpan(st, seg){
+  var map = aOrder(st), i = map[seg.a], j = map[seg.b];
+  if (i == null || j == null) return null;
+  return { lo: Math.min(i, j), hi: Math.max(i, j) };
+}
+
+// 相邻两个段落点之间 = 小段；跨过更多段落点 = 大段
+function segKind(st, seg){
+  var sp = segSpan(st, seg);
+  if (!sp) return 'small';
+  return (sp.hi - sp.lo) >= 2 ? 'big' : 'small';
+}
+
+// 大段收纳的小段（必须是完全落在它范围内的相邻小段）
+function bigChildren(st, big){
+  var sp = segSpan(st, big);
+  if (!sp) return [];
+  var out = [];
+  for (var i = 0; i < st.segments.length; i++){
+    var sg = st.segments[i];
+    if (sg.id === big.id) continue;
+    var s2 = segSpan(st, sg);
+    if (!s2) continue;
+    if ((s2.hi - s2.lo) !== 1) continue;
+    if (s2.lo >= sp.lo && s2.hi <= sp.hi) out.push(sg);
+  }
+  out.sort(function(a, b){ return segTimes(st, a).s - segTimes(st, b).s; });
+  return out;
+}
+
+// 大段状态是算出来的：
+//  · 一个都没做（或不完整但都没做）→ 未做
+//  · 小段全都在、而且全完成 → 已完成
+//  · 其余 → 在做
+function bigState(st, big){
+  var sp = segSpan(st, big);
+  var need = sp ? (sp.hi - sp.lo) : 0;
+  var kids = bigChildren(st, big);
+  if (!kids.length) return 'todo';
+  var i, allTodo = true, allDone = true;
+  for (i = 0; i < kids.length; i++){
+    if (kids[i].state !== 'todo') allTodo = false;
+    if (kids[i].state !== 'done') allDone = false;
+  }
+  if (allTodo) return 'todo';
+  if (allDone && kids.length === need) return 'done';
+  return 'doing';
+}
+
+// 顶层 = 大段 + 未被任何大段收纳的小段
+function topLevelStats(st){
+  var bigs = [], smalls = [], i;
+  for (i = 0; i < st.segments.length; i++){
+    (segKind(st, st.segments[i]) === 'big' ? bigs : smalls).push(st.segments[i]);
+  }
+  var contained = {};
+  for (i = 0; i < bigs.length; i++){
+    var kids = bigChildren(st, bigs[i]);
+    for (var k = 0; k < kids.length; k++) contained[kids[k].id] = true;
+  }
+  var out = { total: 0, todo: 0, doing: 0, done: 0, bigs: bigs.length, smalls: 0 };
+  for (i = 0; i < bigs.length; i++){ out.total++; out[bigState(st, bigs[i])]++; }
+  for (i = 0; i < smalls.length; i++){
+    if (contained[smalls[i].id]) continue;
+    out.total++; out[smalls[i].state]++; out.smalls++;
+  }
+  out.cover = coverage(st);
+  out.gaps = st.segments.length ? gaps(st, 80) : [];
+  out.gapMs = out.gaps.reduce(function(a, g){ return a + (g.e - g.s); }, 0);
+  return out;
+}
+
+function stats(st){
+  var out = { todo: 0, doing: 0, done: 0 };
+  for (var i = 0; i < st.segments.length; i++) out[st.segments[i].state]++;
+  out.total = st.segments.length;
+  if (!out.total){ out.cover = 0; out.gaps = []; out.gapMs = 0; return out; }
+  out.cover = coverage(st);
+  out.gaps = gaps(st, 80);
+  out.gapMs = out.gaps.reduce(function(a, g){ return a + (g.e - g.s); }, 0);
+  return out;
+}
+
+// #### LOGIC END
+
+/* ============================================================
+   状态
+   ============================================================ */
+var STORE_KEY = 'markpad.v2';
+var S = {
+  durationMs: 180000,
+  markers: [],
+  segments: [],
+  pos: 0,
+  fps: 24,
+  base: 0,
+  mode: 'ms',         // 'ms' | 'tc'
+  audioName: ''       // 跟着工程走：工程里记着当初用的哪个音频
+};
+var peaks = null;
+var audio = null;
+var view = { start: 0, span: 180000 };
+var ui = { filter: 'all', q: '', selectedSeg: null, pendA: null, selMarker: null, isolate: false, openBig: {} };
+var player = { playing: false, src: null, t0: 0, p0: 0, rate: 1, follow: true, useAudio: false, usingStretch: false };
+var RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
+var ctxAudio = null;
+
+var $ = function(id){ return document.getElementById(id); };
+var waveCv = $('wave'), wctx = waveCv.getContext('2d');
+var ovCv = $('overview'), octx = ovCv.getContext('2d');
+
+function fitCanvas(cv){
+  var r = cv.getBoundingClientRect();
+  var d = window.devicePixelRatio || 1;
+  var w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
+  if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)){
+    cv.width = Math.round(w * d); cv.height = Math.round(h * d);
+  }
+  var c = cv.getContext('2d');
+  c.setTransform(d, 0, 0, d, 0, 0);
+  return { w: w, h: h };
+}
+
+/* ============================================================
+   音频（只用来画波形；不接受也不影响标记）
+   ============================================================ */
+function actx(){
+  if (!ctxAudio){
+    var AC = window.AudioContext || window.webkitAudioContext;
+    ctxAudio = new AC();
+  }
+  if (ctxAudio.state === 'suspended') ctxAudio.resume();
+  return ctxAudio;
+}
+
+/* ---- 音频随工程走：把音频原件存进浏览器本地数据库（IndexedDB） ---- */
+var idbDB = null;
+function idbOpen(){
+  return new Promise(function(res, rej){
+    if (idbDB) return res(idbDB);
+    if (!window.indexedDB) return rej(new Error('no indexedDB'));
+    var rq = indexedDB.open('markpad-files', 1);
+    rq.onupgradeneeded = function(){ rq.result.createObjectStore('files'); };
+    rq.onsuccess = function(){ idbDB = rq.result; res(idbDB); };
+    rq.onerror = function(){ rej(rq.error); };
+  });
+}
+function idbPut(key, val){
+  return idbOpen().then(function(db){
+    return new Promise(function(res, rej){
+      var tx = db.transaction('files', 'readwrite');
+      tx.objectStore('files').put(val, key);
+      tx.oncomplete = function(){ res(true); };
+      tx.onerror = function(){ rej(tx.error); };
+    });
+  }).catch(function(){ return false; });
+}
+function idbGet(key){
+  return idbOpen().then(function(db){
+    return new Promise(function(res){
+      var tx = db.transaction('files', 'readonly');
+      var rq = tx.objectStore('files').get(key);
+      rq.onsuccess = function(){ res(rq.result || null); };
+      rq.onerror = function(){ res(null); };
+    });
+  }).catch(function(){ return null; });
+}
+
+// 需要时把存着的音频装回来：'ok' / 'none' / 'mismatch' / 'fail'
+function restoreAudio(expectName){
+  return idbGet('audio').then(function(rec){
+    if (!rec || !rec.blob) return 'none';
+    if (expectName && rec.name && rec.name !== expectName) return 'mismatch';
+    var file = (rec.blob instanceof File) ? rec.blob
+             : new File([rec.blob], rec.name || 'audio', { type: rec.type || '' });
+    return loadAudioFile(file).then(function(ok){ return ok ? 'ok' : 'fail'; });
+  }).catch(function(){ return 'none'; });
+}
+
+function loadAudioFile(file){
+  if (!file) return Promise.resolve(false);
+  $('fileName').textContent = '解码中：' + file.name;
+  return file.arrayBuffer().then(function(ab){
+    return actx().decodeAudioData(ab);
+  }).then(function(buf){
+    audio = { buffer: buf, name: file.name };
+    S.audioName = file.name;
+    S.durationMs = Math.round(buf.duration * 1000);
+    buildPeaks(buf);
+    view.start = 0; view.span = S.durationMs;
+    S.pos = 0;
+    if (stretch){
+      try { stretch.dropBuffers(); } catch (e) {}
+      try { stretch.addBuffers(stretchChannels(buf)); } catch (e) {}
+    }
+    idbPut('audio', { name: file.name, type: file.type || '', blob: file });  // 存一份原件
+    render(); save();
+    toast('已加载 ' + file.name);
+    return true;
+  }).catch(function(e){
+    $('fileName').textContent = '解码失败：' + file.name;
+    toast('这个文件解不了：' + (e && e.message ? e.message : e));
+    return false;
+  });
+}
+
+function buildPeaks(buf){
+  var n = Math.max(1, Math.ceil(buf.duration * 1000));
+  var mn = new Float32Array(n), mx = new Float32Array(n);
+  var sr = buf.sampleRate, chs = buf.numberOfChannels;
+  for (var c = 0; c < chs; c++){
+    var d = buf.getChannelData(c);
+    for (var i = 0; i < d.length; i++){
+      var k = (i / sr * 1000) | 0;
+      if (k >= n) break;
+      var v = d[i];
+      if (v < mn[k]) mn[k] = v;
+      if (v > mx[k]) mx[k] = v;
+    }
+  }
+  peaks = { mn: mn, mx: mx, n: n };
+}
+
+/* ============================================================
+   播放（可选，用 Sonic 听就不用点它）
+   ============================================================ */
+// 播放时钟：优先音频时钟；音频没真的跑起来（自动播放策略）就退回 performance.now，
+// 否则 currentTime 不动，播放头会像卡死一样
+function clockNow(){ return (player.useAudio && ctxAudio) ? ctxAudio.currentTime * 1000 : performance.now(); }
+function nowMs(){ return clockNow(); }
+var smp = { raw: -1, wall: 0 };
+function position(){
+  if (!player.playing) return S.pos;
+  if (player.usingStretch && stretch){
+    var t = stretch.inputTime;
+    if (typeof t === 'number' && isFinite(t)){
+      var now = performance.now();
+      if (t !== smp.raw){ smp.raw = t; smp.wall = now; }
+      // inputTime 是隔一段才更新一次的，中间用真实时间乘倍速外推，播放条才不跳
+      var pred = t * 1000 + (now - smp.wall) * player.rate;
+      if (Math.abs(pred - t * 1000) > 200) pred = t * 1000;   // 明显跑飞就回到实测值
+      return clamp(pred, 0, S.durationMs);
+    }
+  }
+  return player.p0 + (nowMs() - player.t0);
+}
+
+/* ---------- 播放引擎：Signalsmith Stretch（WASM + AudioWorklet） ----------
+   保调变速、流式处理；需要 http 服务（file:// 下浏览器禁止加载 AudioWorklet） */
+var stretch = null, stretchTried = false;
+
+function stretchChannels(buf){
+  var out = [], chs = buf.numberOfChannels;
+  for (var i = 0; i < chs; i++) out.push(buf.getChannelData(i));
+  return out;
+}
+
+function ensureStretch(){
+  if (stretch) return Promise.resolve(stretch);
+  if (stretchTried || !audio) return Promise.resolve(null);
+  stretchTried = true;
+  if (typeof SignalsmithStretch !== 'function'){
+    console.warn('[stretch] 没有加载 SignalsmithStretch.js');
+    return Promise.resolve(null);
+  }
+  var c = actx();
+  return Promise.resolve(SignalsmithStretch(c)).then(function(node){
+    node.connect(c.destination);
+    return Promise.resolve(node.addBuffers(stretchChannels(audio.buffer))).then(function(){
+      try { if (node.setUpdateInterval) node.setUpdateInterval(0.05, function(){}); } catch (e) {}
+      stretch = node;
+      return node;
+    });
+  }).catch(function(e){
+    console.warn('[stretch] 启动失败', e);
+    return null;
+  });
+}
+
+function setRate(r){
+  if (!(r > 0)) return;
+  player.rate = r;
+  $('rateSel').value = String(r);
+  if (player.playing && player.usingStretch && stretch){
+    try { stretch.schedule({ active: true, input: position() / 1000, rate: r }); } catch (e) {}
+  } else if (player.playing && r !== 1){
+    toast('变速需要本地服务：双击「启动 MarkPad.bat」打开');
+  }
+  syncClock();
+}
+
+function play(){
+  if (player.playing || !audio) { if (!audio) toast('先加载音频才能在这里试听'); return; }
+  var p = S.pos >= S.durationMs - 5 ? 0 : S.pos;
+  ensureStretch().then(function(node){
+    var c = actx();
+    if (node){
+      try { node.schedule({ active: true, input: p / 1000, rate: player.rate }); } catch (e) {}
+      player.usingStretch = true;
+      player.src = null;
+    } else {
+      player.usingStretch = false;
+      if (player.rate !== 1){
+        toast('变速需要本地服务（「启动 MarkPad.bat」）；现在按原速播');
+        player.rate = 1; $('rateSel').value = '1';
+      }
+      var src = c.createBufferSource();
+      src.buffer = audio.buffer;
+      src.connect(c.destination);
+      src.start(0, p / 1000);
+      player.src = src;
+      player.p0 = p;
+    }
+    player.t0 = clockNow();
+    player.playing = true; player.follow = true;
+    $('btnPlay').textContent = '⏸';
+    $('clock').classList.add('live');
+    requestAnimationFrame(tick);
+  });
+}
+
+function pause(keepPos){
+  if (!player.playing) return;
+  if (!keepPos) S.pos = clamp(position(), 0, S.durationMs);
+  if (player.usingStretch && stretch){
+    try { stretch.schedule({ active: false }); } catch (e) {}
+  } else if (player.src){
+    try { player.src.stop(); } catch (e) {}
+    player.src = null;
+  }
+  player.playing = false;
+  $('btnPlay').textContent = '▶';
+  $('clock').classList.remove('live');
+  drawAll();
+}
+
+function togglePlay(){ player.playing ? pause() : play(); }
+
+function seek(ms){
+  S.pos = clamp(Math.round(ms), 0, S.durationMs);
+  if (player.playing){
+    if (player.usingStretch && stretch){
+      try { stretch.schedule({ active: true, input: S.pos / 1000, rate: player.rate }); } catch (e) {}
+    } else {
+      pause(true);
+      play();
+      return;
+    }
+  }
+  ensureVisible(S.pos);
+  drawAll();
+  syncClock();
+}
+
+function ensureVisible(t){
+  var pad = view.span * 0.08;
+  if (t < view.start + pad || t > view.start + view.span - pad){
+    view.start = clamp(t - view.span * 0.5, 0, Math.max(0, S.durationMs - view.span));
+  }
+}
+
+// 播放跟随：播放头跑到视窗 94% 就整页翻一次，翻完回到中央
+// （只在翻页那一帧重建静态层，中间每帧只画播放头，所以不抖）
+function followPlayhead(t){
+  var v0 = view.start;
+  if (t > view.start + view.span * 0.94 || t < view.start){
+    view.start = clamp(t - view.span * 0.5, 0, Math.max(0, S.durationMs - view.span));
+  }
+  return view.start !== v0;
+}
+
+function tick(){
+  if (!player.playing) return;
+  requestAnimationFrame(tick);          // 先排下一帧：这一帧抛错也不会把循环弄停
+  try {
+    var p = position();
+    if (p >= S.durationMs){ S.pos = S.durationMs; pause(); return; }
+    S.pos = p;
+    // 视窗要跟着走了，就必须重建静态层（波形+时间码），否则只有播放头在动
+    var moved = player.follow ? followPlayhead(p) : false;
+    if (moved) drawAll(); else drawLive();
+    syncClock();
+  } catch (e) { console.error('tick', e); }
+}
+
+function syncClock(){
+  var p = position();
+  $('clock').textContent = showT(p);
+  if (document.activeElement !== $('posInput')) $('posInput').value = showT(p);
+}
+
+/* ============================================================
+   时间显示
+   ============================================================ */
+function showT(ms){
+  return S.mode === 'tc' ? tc(ms, S.fps) : fmt(ms);
+}
+function showFrame(ms){
+  return frameAt(ms, S.fps, S.base);
+}
+
+/* ============================================================
+   绘制
+   ============================================================ */
+function pickStep(mpp){
+  var steps = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 15000,
+               30000, 60000, 120000, 300000, 600000];
+  for (var i = 0; i < steps.length; i++){
+    if (steps[i] / mpp >= 78) return steps[i];
+  }
+  return steps[steps.length - 1];
+}
+
+/* 静态层缓存：波形/空档/段落/刻度只在数据或视窗变化时重画一遍，
+   播放时每帧只做「贴图 + 一条播放头线」。这是不卡的关键。 */
+var staticCv = document.createElement('canvas'), sctx = staticCv.getContext('2d');
+var ovStaticCv = document.createElement('canvas'), osctx = ovStaticCv.getContext('2d');
+
+function sizeLayer(cv, ctx, cssW, cssH){
+  var d = effDpr();
+  var w = Math.max(1, Math.round(cssW)), h = Math.max(1, Math.round(cssH));
+  if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)){
+    cv.width = Math.round(w * d); cv.height = Math.round(h * d);
+  }
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  return { w: w, h: h };
+}
+
+var hatchCache = [];
+function hatchPattern(ctx){
+  for (var i = 0; i < hatchCache.length; i++){
+    if (hatchCache[i].ctx === ctx) return hatchCache[i].pat;
+  }
+  var t = document.createElement('canvas'); t.width = 10; t.height = 10;
+  var c = t.getContext('2d');
+  c.strokeStyle = 'rgba(220,110,124,0.22)'; c.lineWidth = 1;
+  c.beginPath(); c.moveTo(-2, 12); c.lineTo(12, -2); c.stroke();
+  var pat = ctx.createPattern(t, 'repeat');
+  hatchCache.push({ ctx: ctx, pat: pat });
+  return pat;
+}
+
+// 画布像素比：默认 1x（CSS 分辨率）。高分屏上按 2x 画，
+// 每帧贴图量是 4 倍——实测 dpr2 时一次拖动帧要 65ms，1x 只要 1ms。
+var HI = false;
+function effDpr(){
+  var d = window.devicePixelRatio || 1;
+  return Math.min(d, HI ? 2 : 1);
+}
+
+// 交互中降质：拖动/缩放时先画个糙的，停手 180ms 后再画全的
+var fastMode = false, fastTimer = null;
+function beginFast(){
+  fastMode = true;
+  clearTimeout(fastTimer);
+  fastTimer = setTimeout(function(){ fastMode = false; drawAll(); }, 180);
+}
+
+// 性能统计（按 P 显示 fps 和帧耗时）
+var perf = { last: 0, frames: 0, fpsT: 0, fps: 0 };
+var showHud = false;
+
+// 缓存画布尺寸：drawLive 每帧不再调 getBoundingClientRect（那会强制布局）
+var CWS = 0, CHS = 0, OWS = 0, OHS = 0;
+function syncCanvasSize(){
+  var d = effDpr();
+  var r1 = waveCv.getBoundingClientRect();
+  CWS = Math.max(1, Math.round(r1.width)); CHS = Math.max(1, Math.round(r1.height));
+  if (waveCv.width !== Math.round(CWS * d) || waveCv.height !== Math.round(CHS * d)){
+    waveCv.width = Math.round(CWS * d); waveCv.height = Math.round(CHS * d);
+  }
+  wctx.setTransform(d, 0, 0, d, 0, 0);
+  var r2 = ovCv.getBoundingClientRect();
+  OWS = Math.max(1, Math.round(r2.width)); OHS = Math.max(1, Math.round(r2.height));
+  if (ovCv.width !== Math.round(OWS * d) || ovCv.height !== Math.round(OHS * d)){
+    ovCv.width = Math.round(OWS * d); ovCv.height = Math.round(OHS * d);
+  }
+  octx.setTransform(d, 0, 0, d, 0, 0);
+}
+
+function rulerTicks(){
+  var W = CWS || 1;
+  var step = pickStep(view.span / W);
+  return { step: step, first: Math.ceil(view.start / step) * step };
+}
+
+var lastRulerHtml = '';
+function updateRulerLabels(){
+  var W = CWS || 1;
+  var tk = rulerTicks(), html = '';
+  for (var t = tk.first; t <= view.start + view.span; t += tk.step){
+    var x = (t - view.start) / view.span * W;
+    if (x < -30 || x > W) continue;
+    var txt = S.mode === 'tc' ? tc(t, S.fps) : fmtShort(t, tk.step);
+    html += '<span style="left:' + (x + 4).toFixed(1) + 'px">' + txt + '</span>';
+  }
+  if (html !== lastRulerHtml){
+    lastRulerHtml = html;
+    $('rulerLabels').innerHTML = html;
+  }
+}
+
+function rebuildStatic(){
+  syncCanvasSize();
+  var s1 = sizeLayer(staticCv, sctx, CWS, CHS);
+  paintWave(sctx, s1.w, s1.h);
+  var s2 = sizeLayer(ovStaticCv, osctx, OWS, OHS);
+  paintOverview(osctx, s2.w, s2.h);
+  updateRulerLabels();
+}
+
+function drawAll(){
+  rebuildStatic();
+  drawLive();
+}
+
+// 拖标记：静态层不动，每帧只重贴 + 一个标记，成本≈播放
+var liveQueued = false;
+function queueLive(){
+  if (liveQueued) return;
+  liveQueued = true;
+  requestAnimationFrame(function(){ liveQueued = false; drawLive(); });
+}
+// 拖视窗：必须重建静态层，但绝不重建列表 DOM
+var canvasQueued = false;
+function queueCanvas(){
+  if (canvasQueued) return;
+  canvasQueued = true;
+  requestAnimationFrame(function(){ canvasQueued = false; drawAll(); });
+}
+var skipMarkerId = null;
+
+// 每帧只走这里
+function drawLive(){
+  var t0 = performance.now();
+  if (!CWS) syncCanvasSize();
+  var d1 = { w: CWS, h: CHS }, ctx = wctx;
+  // 静态图本来就是不透明的，直接盖上去，省掉一次全屏 clear
+  if (staticCv.width) ctx.drawImage(staticCv, 0, 0, d1.w, d1.h);
+  if (skipMarkerId){
+    var dm = markerById(skipMarkerId);
+    if (dm) drawMarker(ctx, dm, d1.w, d1.h, { iso: isoRange(), isSel: true, isPend: dm === ui.pendA, label: true });
+  }
+  var phx = Math.round((position() - view.start) / Math.max(1, view.span) * d1.w) + 0.5;
+  if (phx >= -1 && phx <= d1.w + 1){
+    ctx.strokeStyle = '#eef3ff'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(phx, 0); ctx.lineTo(phx, d1.h); ctx.stroke();
+    ctx.fillStyle = '#eef3ff';
+    ctx.beginPath(); ctx.moveTo(phx - 5, 0); ctx.lineTo(phx + 5, 0); ctx.lineTo(phx, 7); ctx.closePath(); ctx.fill();
+  }
+  var d2 = { w: OWS, h: OHS }, c2 = octx;
+  if (ovStaticCv.width) c2.drawImage(ovStaticCv, 0, 0, d2.w, d2.h);
+  var ox = Math.round(position() / Math.max(1, S.durationMs) * d2.w) + 0.5;
+  c2.strokeStyle = '#eef3ff'; c2.lineWidth = 1;
+  c2.beginPath(); c2.moveTo(ox, 0); c2.lineTo(ox, d2.h); c2.stroke();
+
+  if (showHud){
+    var cost = performance.now() - t0;
+    perf.last = perf.last ? perf.last * 0.8 + cost * 0.2 : cost;
+    perf.frames++;
+    var now = performance.now();
+    if (!perf.fpsT) perf.fpsT = now;
+    else if (now - perf.fpsT > 500){
+      perf.fps = Math.round(perf.frames * 1000 / (now - perf.fpsT));
+      perf.frames = 0; perf.fpsT = now;
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(6, 28, 150, 18);
+    ctx.fillStyle = '#7fe08a';
+    ctx.font = '10px ui-monospace, monospace';
+    ctx.fillText(perf.fps + ' fps · ' + perf.last.toFixed(1) + ' ms · ' +
+                 (HI ? '高清' : '标准') + (fastMode ? ' · 降质' : ''), 11, 41);
+  }
+}
+
+function markerById(id){
+  for (var i = 0; i < S.markers.length; i++) if (S.markers[i].id === id) return S.markers[i];
+  return null;
+}
+
+function drawMarker(ctx, mk, W, H, o){
+  o = o || {};
+  var mx = (mk.t - view.start) / Math.max(1, view.span) * W;
+  if (mx < -20 || mx > W + 20) return;
+  var rulerH = 22;
+  var out = o.iso && (mk.t < o.iso.s - 1 || mk.t > o.iso.e + 1);
+  var hot = !!o.isSel || !!o.isPend;
+  ctx.globalAlpha = out ? 0.22 : 1;
+  if (mk.type === 'A'){
+    ctx.strokeStyle = hot ? '#ffd08a' : '#8a6a2f';
+    ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(Math.round(mx) + 0.5, rulerH); ctx.lineTo(Math.round(mx) + 0.5, H - 4); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = hot ? '#ffd08a' : '#f0a33c';
+    ctx.beginPath();
+    ctx.moveTo(mx - 5, rulerH); ctx.lineTo(mx + 5, rulerH); ctx.lineTo(mx, rulerH + 8);
+    ctx.closePath(); ctx.fill();
+    if (o.label){
+      ctx.fillStyle = '#b98a3e'; ctx.font = '9.5px ui-monospace, monospace';
+      ctx.fillText(mk.label || ('f' + showFrame(mk.t)), mx + 6, rulerH + 8);
+    }
+  } else {
+    ctx.strokeStyle = o.isSel ? '#9df3ff' : '#1f5560';
+    ctx.setLineDash([2, 4]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(Math.round(mx) + 0.5, rulerH); ctx.lineTo(Math.round(mx) + 0.5, H - 4); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = o.isSel ? '#9df3ff' : '#38c6d9';
+    ctx.save(); ctx.translate(mx, H - 10); ctx.rotate(Math.PI / 4);
+    ctx.fillRect(-3.5, -3.5, 7, 7); ctx.restore();
+    if (o.label){
+      ctx.fillStyle = '#3f8f9c'; ctx.font = '9.5px ui-monospace, monospace';
+      ctx.fillText(mk.label || ('f' + showFrame(mk.t)), mx + 5, H - 18);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function paintWave(ctx, W, H){
+  if (!W || !H) return;
+  ctx.clearRect(0, 0, W, H);
+  var rulerH = 22, waveTop = rulerH, waveH = Math.max(12, H - rulerH - 4);
+  var mid = waveTop + waveH / 2;
+  var vs = view.start, span = Math.max(1, view.span), mpp = span / W;
+  var px = function(t){ return (t - vs) / span * W; };
+  var iso = (ui.isolate && ui.selectedSeg) ? segTimes(S, ui.selectedSeg) : null;
+  var inIso = function(a, b){ return !iso || (b > iso.s - 1 && a < iso.e + 1); };
+
+  ctx.fillStyle = '#0b0d12'; ctx.fillRect(0, 0, W, H);
+
+  // 未标记空档：红色斜线（一段都没有时不画，空白时间轴不该满屏红）
+  var gs = S.segments.length ? gaps(S, 60) : [];
+  for (var gi = 0; gi < gs.length; gi++){
+    var gx0 = px(gs[gi].s), gx1 = px(gs[gi].e);
+    if (gx1 < 0 || gx0 > W) continue;
+    gx0 = Math.max(-4, gx0); gx1 = Math.min(W + 4, gx1);
+    ctx.fillStyle = 'rgba(184,67,79,0.09)';
+    ctx.fillRect(gx0, waveTop, gx1 - gx0, waveH);
+    if (!fastMode){
+      ctx.fillStyle = hatchPattern(ctx);
+      ctx.fillRect(gx0, waveTop, gx1 - gx0, waveH);
+    }
+  }
+
+  // 段落
+  for (var i = 0; i < S.segments.length; i++){
+    var seg = S.segments[i], tt = segTimes(S, seg);
+    if (!tt) continue;
+    var x0 = px(tt.s), x1 = px(tt.e);
+    if (x1 < 0 || x0 > W) continue;
+    x0 = Math.max(-2, x0); x1 = Math.min(W + 2, x1);
+    var col = STATE[seg.state] ? STATE[seg.state].color : '#5b6472';
+    var dimmed = iso && !inIso(tt.s, tt.e);
+    ctx.globalAlpha = dimmed ? 0.05 : 0.13;
+    ctx.fillStyle = col;
+    ctx.fillRect(x0, waveTop, x1 - x0, waveH);
+    ctx.globalAlpha = dimmed ? 0.25 : 1;
+    ctx.fillRect(x0, H - 3, x1 - x0, 3);
+    ctx.globalAlpha = 1;
+    if (seg === ui.selectedSeg){
+      ctx.strokeStyle = '#8fb4ea'; ctx.lineWidth = 1;
+      ctx.strokeRect(Math.round(x0) + 0.5, waveTop + 0.5, Math.round(x1 - x0) - 1, waveH - 1);
+    }
+  }
+
+  // 中线
+  ctx.strokeStyle = '#1b2230'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, Math.round(mid) + 0.5); ctx.lineTo(W, Math.round(mid) + 0.5); ctx.stroke();
+
+  // 波形
+  if (peaks){
+    var stride = Math.max(1, Math.pow(2, Math.floor(Math.log2(Math.max(1, mpp)))));
+    ctx.beginPath();
+    for (var x = 0; x < W; x++){
+      var m0 = vs + x * mpp;
+      var i0 = Math.floor(m0), i1 = Math.floor(m0 + mpp) + 1;
+      if (i1 <= 0 || i0 >= peaks.n) continue;
+      i0 = Math.max(0, i0); i1 = Math.min(peaks.n, Math.max(i0 + 1, i1));
+      var mnv = 0, mxv = 0;
+      for (var j = i0; j < i1; j += stride){
+        var a = peaks.mn[j], b = peaks.mx[j];
+        if (a < mnv) mnv = a;
+        if (b > mxv) mxv = b;
+      }
+      var amp = waveH * 0.46;
+      var y0 = mid - mxv * amp, y1 = mid - mnv * amp;
+      if (y0 === y1){ y0 -= 0.5; y1 += 0.5; }
+      ctx.moveTo(x + 0.5, y0); ctx.lineTo(x + 0.5, y1);
+    }
+    ctx.strokeStyle = '#2e6d78'; ctx.lineWidth = 1; ctx.stroke();
+  } else {
+    var hint = '没有音频也可以打标记：直接按 A / B（总长可改）';
+    ctx.font = '11px ui-monospace, monospace';
+    var tw = ctx.measureText(hint).width + 22;
+    ctx.fillStyle = 'rgba(8,10,15,0.82)';
+    if (ctx.roundRect){
+      ctx.beginPath(); ctx.roundRect((W - tw) / 2, mid - 12, tw, 24, 12); ctx.fill();
+    } else {
+      ctx.fillRect((W - tw) / 2, mid - 12, tw, 24);
+    }
+    ctx.fillStyle = '#8794ad'; ctx.textAlign = 'center';
+    ctx.fillText(hint, W / 2, mid + 4);
+    ctx.textAlign = 'left';
+  }
+
+  // 刻度
+  var tk = rulerTicks(), step = tk.step, first = tk.first;
+  ctx.fillStyle = '#151b26'; ctx.fillRect(0, 0, W, rulerH - 8);
+  ctx.strokeStyle = '#232b3a'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, rulerH - 7.5); ctx.lineTo(W, rulerH - 7.5); ctx.stroke();
+  ctx.font = '10px ui-monospace, Consolas, monospace';
+  ctx.textAlign = 'left';
+  for (var t = first; t <= vs + span; t += step){
+    var xx = Math.round(px(t)) + 0.5;
+    ctx.fillStyle = '#39445a'; ctx.fillRect(xx, rulerH - 7, 1, 7);
+  }
+
+  // 标记（正在拖的那个由 drawLive 单独补画，这里跳过，免得整层重建）
+  var lastAx = -999, lastBx = -999;
+  for (var k = 0; k < S.markers.length; k++){
+    var mk = S.markers[k];
+    if (mk.id === skipMarkerId) continue;
+    var mx = px(mk.t);
+    var canLabel = mk.type === 'A' ? (mx - lastAx > 34) : (mx - lastBx > 34);
+    if (canLabel){ if (mk.type === 'A') lastAx = mx; else lastBx = mx; }
+    drawMarker(ctx, mk, W, H, { iso: iso, isSel: mk === ui.selMarker, isPend: mk === ui.pendA, label: canLabel && !fastMode });
+  }
+
+}
+
+function paintOverview(ctx, W, H){
+  if (!W || !H) return;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#0b0d12'; ctx.fillRect(0, 0, W, H);
+  var dur = Math.max(1, S.durationMs);
+  var px = function(t){ return t / dur * W; };
+
+  // 空档
+  var gs = S.segments.length ? gaps(S, 60) : [];
+  for (var gi = 0; gi < gs.length; gi++){
+    ctx.fillStyle = 'rgba(184,67,79,0.35)';
+    ctx.fillRect(px(gs[gi].s), 8, Math.max(1, px(gs[gi].e) - px(gs[gi].s)), 12);
+  }
+
+  // 段落
+  for (var i = 0; i < S.segments.length; i++){
+    var seg = S.segments[i], tt = segTimes(S, seg);
+    if (!tt) continue;
+    var col = STATE[seg.state] ? STATE[seg.state].color : '#5b6472';
+    ctx.fillStyle = col; ctx.globalAlpha = 0.8;
+    ctx.fillRect(px(tt.s), 8, Math.max(1, px(tt.e) - px(tt.s)), 12);
+    ctx.globalAlpha = 1;
+  }
+
+  // 标记刻线
+  for (var k = 0; k < S.markers.length; k++){
+    var m = S.markers[k], x = Math.round(px(m.t));
+    ctx.fillStyle = m.type === 'A' ? '#f0a33c' : '#38c6d9';
+    ctx.fillRect(x, m.type === 'A' ? 2 : 20, 1, m.type === 'A' ? 24 : 7);
+  }
+
+  // 视窗
+  var vx0 = px(view.start), vx1 = px(view.start + view.span);
+  ctx.fillStyle = 'rgba(74,127,208,0.10)';
+  ctx.fillRect(vx0, 0, Math.max(1, vx1 - vx0), H);
+  ctx.strokeStyle = '#5b8fe0'; ctx.lineWidth = 1;
+  ctx.strokeRect(Math.round(vx0) + 0.5, 1.5, Math.max(2, Math.round(vx1 - vx0) - 1), H - 3);
+
+}
+
+/* ============================================================
+   列表
+   ============================================================ */
+function el(tag, cls, txt){
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (txt != null) e.textContent = txt;
+  return e;
+}
+
+function renderLists(){
+  renderSegList();
+  renderAList();
+  renderBList();
+  renderStats();
+  renderDetail();
+  renderFoot();
+}
+
+function isoRange(){
+  if (!(ui.isolate && ui.selectedSeg)) return null;
+  return segTimes(S, ui.selectedSeg);
+}
+
+function makeSegRow(sg, kind, state){
+  var f = segFrames(S, sg, S.fps, S.base);
+  if (!f) return null;
+  var row = el('div', 'row seg' + (kind === 'child' ? ' child' : '') + (sg === ui.selectedSeg ? ' sel' : ''));
+  row.dataset.id = sg.id;
+
+  if (kind === 'big'){
+    var ex = el('button', 'exp', ui.openBig[sg.id] ? '▾' : '▸');
+    ex.dataset.act = 'exp';
+    ex.title = ui.openBig[sg.id] ? '收起小段' : '展开小段';
+    row.appendChild(ex);
+  }
+
+  var chip = el('button', 'chip ' + state, STATE[state].label);
+  if (kind === 'big'){
+    chip.title = '大段的状态由里面的小段算出';
+    chip.style.cursor = 'default';
+  } else {
+    chip.dataset.act = 'state';
+  }
+  row.appendChild(chip);
+
+  row.appendChild(el('span', 't hot', showT(f.s)));
+  row.appendChild(el('span', 'arr', '→'));
+  row.appendChild(el('span', 't hot', showT(f.e)));
+  row.appendChild(el('span', 'dur', (f.dur / 1000).toFixed(3) + 's'));
+  if (S.mode === 'ms') row.appendChild(el('span', 'fr', f.count + 'f'));
+
+  var inp = el('input', 'name');
+  inp.value = sg.name || '';
+  inp.placeholder = kind === 'big' ? '大段时间段名' : '段落名';
+  inp.dataset.act = 'name';
+  row.appendChild(inp);
+
+  if (kind === 'big'){
+    var sp = segSpan(S, sg) || { lo: 0, hi: 0 };
+    var kids = bigChildren(S, sg);
+    row.appendChild(el('span', 'badge sum', kids.length + '/' + (sp.hi - sp.lo) + ' 小段'));
+  } else {
+    var nb = segBcount(S, sg);
+    if (nb) row.appendChild(el('span', 'badge', '· ' + nb + '密'));
+  }
+
+  var del = el('button', 'del', '×');
+  del.dataset.act = 'del';
+  del.title = kind === 'big' ? '删掉大段（里面的小段回到列表）' : '删掉这个时间段';
+  row.appendChild(del);
+  return row;
+}
+
+function renderSegList(){
+  var box = $('segList');
+  box.innerHTML = '';
+
+  if (ui.filter === 'gap'){
+    if (!S.segments.length){ box.appendChild(el('div', 'empty', '还没有时间段：先按 A 打两个段落点')); return; }
+    var gs = gaps(S, 60);
+    if (!gs.length){ box.appendChild(el('div', 'empty', '整条时间轴都已经被时间段覆盖了')); return; }
+    gs.forEach(function(g, i){
+      var row = el('div', 'row gap');
+      row.dataset.gapS = g.s;
+      row.appendChild(el('span', 'chip gapchip', '未标记'));
+      row.appendChild(el('span', 't', showT(g.s)));
+      row.appendChild(el('span', 'arr', '→'));
+      row.appendChild(el('span', 't', showT(g.e)));
+      row.appendChild(el('span', 'dur', ((g.e - g.s) / 1000).toFixed(3) + 's'));
+      if (S.mode === 'ms') row.appendChild(el('span', 'fr', (showFrame(g.e) - showFrame(g.s)) + 'f'));
+      row.appendChild(el('span', 'name', '空档 ' + (i + 1)));
+      box.appendChild(row);
+    });
+    return;
+  }
+
+  var iso = isoRange();
+  var bigs = [], smalls = [], i2;
+  for (i2 = 0; i2 < S.segments.length; i2++){
+    (segKind(S, S.segments[i2]) === 'big' ? bigs : smalls).push(S.segments[i2]);
+  }
+  var contained = {};
+  for (i2 = 0; i2 < bigs.length; i2++){
+    var kk = bigChildren(S, bigs[i2]);
+    for (var k3 = 0; k3 < kk.length; k3++) contained[kk[k3].id] = true;
+  }
+  // 只有在「看全部」时才折叠被收纳的小段；一旦筛选/搜索/专注，就让它们都在列表里，免得漏
+  var foldContained = (ui.filter === 'all' && !ui.q && !iso);
+
+  var entries = [];
+  for (i2 = 0; i2 < bigs.length; i2++) entries.push({ sg: bigs[i2], kind: 'big' });
+  for (i2 = 0; i2 < smalls.length; i2++){
+    if (foldContained && contained[smalls[i2].id]) continue;
+    entries.push({ sg: smalls[i2], kind: 'small' });
+  }
+  entries.sort(function(x, y){
+    var tx = segTimes(S, x.sg), ty = segTimes(S, y.sg);
+    if (!tx || !ty) return 0;
+    if (tx.s !== ty.s) return tx.s - ty.s;          // 起点优先
+    return (ty.e - ty.s) - (tx.e - tx.s);           // 同起点，长的（大段）在前
+  });
+
+  var q = String(ui.q || '').trim().toLowerCase();
+  var shown = 0;
+
+  function pass(sg, state){
+    if (ui.filter !== 'all' && state !== ui.filter) return false;
+    var tt = segTimes(S, sg);
+    if (!tt) return false;
+    if (q){
+      var hay = (sg.name || '') + ' ' + fmt(tt.s) + ' ' + fmt(tt.e);
+      if (hay.toLowerCase().indexOf(q) < 0) return false;
+    }
+    if (iso && (tt.e <= iso.s || tt.s >= iso.e)) return false;
+    return true;
+  }
+
+  entries.forEach(function(en){
+    var state = en.kind === 'big' ? bigState(S, en.sg) : en.sg.state;
+    if (!pass(en.sg, state)) return;
+    var row = makeSegRow(en.sg, en.kind, state);
+    if (!row) return;
+    box.appendChild(row); shown++;
+    if (en.kind === 'big' && ui.openBig[en.sg.id]){
+      bigChildren(S, en.sg).forEach(function(c){
+        if (!pass(c, c.state)) return;
+        var cr = makeSegRow(c, 'child', c.state);
+        if (cr){ box.appendChild(cr); shown++; }
+      });
+    }
+  });
+
+  if (!shown){
+    var d = el('div', 'empty');
+    if (!S.segments.length){
+      d.innerHTML = '<b>还没有时间段</b><br>先打两个 <b>A</b> 段落点，再点这两行 A 生成一段<br>跨过 2 个以上段落点就是「大段」，会把中间的小段收进去';
+    } else {
+      d.innerHTML = '当前筛选下没有时间段';
+    }
+    box.appendChild(d);
+  }
+}
+
+function renderMarkerRow(m, idx, type){
+  var row = el('div', 'row mk' + (m === ui.pendA ? ' sel' : ''));
+  row.dataset.id = m.id;
+  row.appendChild(el('span', 'mkdot ' + type));
+  row.appendChild(el('span', 'idx', (type === 'A' ? 'A' : 'S') + (idx + 1)));
+  row.appendChild(el('span', 't hot', showT(m.t)));
+  var inp = el('input', 'name');
+  inp.value = m.label || '';
+  inp.placeholder = type === 'A' ? '备注' : '这是什么密集点';
+  inp.dataset.act = 'label';
+  row.appendChild(inp);
+  if (S.mode === 'ms') row.appendChild(el('span', 'fr', 'f' + showFrame(m.t)));
+  var del = el('button', 'del', '×'); del.dataset.act = 'del';
+  row.appendChild(del);
+  return row;
+}
+
+function renderAList(){
+  var box = $('aList');
+  box.innerHTML = '';
+  var iso = isoRange();
+  var A = S.markers.filter(function(m){ return m.type === 'A' && (!iso || (m.t >= iso.s - 1 && m.t <= iso.e + 1)); });
+  if (!A.length){
+    box.appendChild(el('div', 'empty', iso ? '这段范围内没有段落点' : '按 A 在播放头处打一个段落点'));
+    return;
+  }
+  A.forEach(function(m, i){ box.appendChild(renderMarkerRow(m, i, 'A')); });
+}
+
+function renderBList(){
+  var box = $('bList');
+  box.innerHTML = '';
+  var iso = isoRange();
+  var B = S.markers.filter(function(m){ return m.type === 'B' && (!iso || (m.t >= iso.s - 1 && m.t <= iso.e + 1)); });
+  if (!B.length){
+    box.appendChild(el('div', 'empty', iso ? '这段范围内没有密集点' : '按 S 打密集点（短时间里的鼓点）'));
+    return;
+  }
+  B.forEach(function(m, i){ box.appendChild(renderMarkerRow(m, i, 'B')); });
+}
+
+function renderStats(){
+  var st = topLevelStats(S);
+  $('segStat').textContent = st.total
+    ? st.total + ' 段 · 完成 ' + st.done + ' · 在做 ' + st.doing + ' · 未做 ' + st.todo +
+      ' · 覆盖 ' + Math.round(st.cover * 100) + '%'
+    : '';
+  var A = S.markers.filter(function(m){ return m.type === 'A'; }).length;
+  var B = S.markers.filter(function(m){ return m.type === 'B'; }).length;
+  $('aStat').textContent = A ? A + ' 个' : '';
+  $('bStat').textContent = B ? B + ' 个' : '';
+}
+
+function renderDetail(){
+  var box = $('detail');
+  var seg = ui.selectedSeg;
+  if (seg){
+    var f = segFrames(S, seg, S.fps, S.base);
+    if (f){
+      box.innerHTML =
+        '<span class="k">选中</span><b>' + (seg.name ? escapeHtml(seg.name) : '未命名段') + '</b>' +
+        '<span class="k">起</span><span class="v">' + fmt(f.s) + '</span><span class="v fr">f' + f.f0 + '</span>' +
+        '<span class="k">止</span><span class="v">' + fmt(f.e) + '</span><span class="v fr">f' + f.f1 + '</span>' +
+        '<span class="k">长</span><span class="v">' + (f.dur / 1000).toFixed(3) + 's</span>' +
+        '<span class="v hi">' + f.count + ' 帧</span>' +
+        '<span class="k">（帧 ' + f.f0 + '…' + f.last + '，末尾点算下一段首帧）</span>' +
+        '<span class="spacer" style="flex:1"></span>' +
+        '<button id="btnCopySeg" class="btn">复制首尾帧</button>' +
+        '<button id="btnUnsel" class="btn">取消选择</button>';
+      var cb = $('btnCopySeg');
+      if (cb) cb.onclick = function(){
+        var line = (seg.name || '未命名段') + '\t' + fmt(f.s) + '\t' + fmt(f.e) + '\t' +
+                   'f' + f.f0 + '\tf' + f.f1 + '\t' + f.count + '帧';
+        copyText(line);
+      };
+      var ub = $('btnUnsel');
+      if (ub) ub.onclick = function(){ ui.selectedSeg = null; renderLists(); drawAll(); };
+      return;
+    }
+  }
+  var st = stats(S);
+  box.innerHTML =
+    '<span class="k">全片</span><span class="v">' + fmt(S.durationMs) + '</span>' +
+    '<span class="v fr">' + (frameAt(S.durationMs, S.fps, S.base) - S.base) + ' 帧</span>' +
+    '<span class="k">·</span><span class="v">' + S.fps + ' fps · 帧号从 ' + S.base + '</span>' +
+    '<span class="k">·</span><span class="v">' + st.total + ' 段</span>' +
+    '<span class="k">·</span><span class="v hi">覆盖 ' + Math.round(st.cover * 100) + '%</span>' +
+    '<span class="k">·</span><span class="v" style="color:' + (st.gaps.length ? '#ff9aa7' : '#cfd7e6') + '">' +
+      '空档 ' + st.gaps.length + ' 处 ' + (st.gapMs / 1000).toFixed(2) + 's</span>' +
+    '<span class="spacer" style="flex:1"></span>' +
+    '<span class="k">选中一段看它的首尾帧</span>';
+}
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>"]/g, function(c){
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c];
+  });
+}
+
+function renderFoot(){
+  var f = $('footSel');
+  if (ui.pendA){
+    f.textContent = '已选 A ' + fmt(ui.pendA.t) + '，再点一个 A（或到别处按 A）成段';
+    f.style.color = '#ffd08a';
+  } else if (ui.selMarker){
+    f.textContent = '选中 ' + ui.selMarker.type + ' ' + fmt(ui.selMarker.t) + '（Del 删除，拖动改时间）';
+    f.style.color = '#8fb4ea';
+  } else {
+    f.textContent = 'A = 段落点，S = 密集点；点两行段落点就能圈出一段';
+    f.style.color = '';
+  }
+}
+
+function render(){
+  drawAll();
+  renderLists();
+  syncClock();
+  if (document.activeElement !== $('durInput')) $('durInput').value = fmt(S.durationMs);
+  if (document.activeElement !== $('fpsInput')) $('fpsInput').value = S.fps;
+  $('baseSel').value = String(S.base);
+  Array.prototype.forEach.call($('modeSeg').children, function(b){
+    b.classList.toggle('on', b.dataset.mode === S.mode);
+  });
+  $('posInput').placeholder = S.mode === 'tc' ? '00:12:08' : '00:12.345';
+  if (audio){
+    $('fileName').textContent = audio.name + ' · ' + fmt(S.durationMs) + ' · ' +
+      (frameAt(S.durationMs, S.fps, S.base) - S.base) + ' 帧';
+  }
+}
+
+/* ============================================================
+   小工具
+   ============================================================ */
+function toast(msg){
+  var t = $('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(function(){ t.classList.remove('show'); }, 1500);
+}
+
+function copyText(txt){
+  var done = function(){ toast('已复制：' + txt.replace(/\t/g, '  ')); };
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(done).catch(fallback);
+  } else fallback();
+  function fallback(){
+    var ta = document.createElement('textarea');
+    ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { toast('复制失败，手动选中吧'); }
+    ta.remove();
+  }
+}
+
+var hist = { undo: [], redo: [] };
+function snap(){
+  return JSON.stringify({
+    durationMs: S.durationMs, markers: S.markers, segments: S.segments,
+    fps: S.fps, base: S.base, mode: S.mode
+  });
+}
+function pushUndo(){
+  hist.undo.push(snap());
+  if (hist.undo.length > 100) hist.undo.shift();
+  hist.redo.length = 0;
+}
+function restore(json){
+  var o = JSON.parse(json);
+  S.durationMs = o.durationMs; S.markers = o.markers; S.segments = o.segments;
+  if (o.fps) S.fps = o.fps;
+  if (o.base != null) S.base = o.base;
+  if (o.mode) S.mode = o.mode;
+  S.pos = clamp(S.pos, 0, S.durationMs);
+  ui.pendA = null; ui.selMarker = null;
+  var ids = {};
+  S.segments.forEach(function(s){ ids[s.id] = 1; });
+  if (ui.selectedSeg && !ids[ui.selectedSeg.id]) ui.selectedSeg = null;
+  render(); save();
+}
+function undo(){ if (!hist.undo.length) return; hist.redo.push(snap()); restore(hist.undo.pop()); }
+function redo(){ if (!hist.redo.length) return; hist.undo.push(snap()); restore(hist.redo.pop()); }
+
+var saveTimer = null, saveWarned = false;
+function save(){
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(function(){
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        durationMs: S.durationMs, markers: S.markers, segments: S.segments,
+        fps: S.fps, base: S.base, mode: S.mode, audioName: S.audioName || ''
+      }));
+    } catch (e) {
+      if (!saveWarned){ saveWarned = true; toast('这个浏览器不让我自动记进度，请定期点「存工程」'); }
+    }
+  }, 250);
+}
+
+function loadSaved(){
+  try {
+    // 兼容上一版（markpad.v1）存的数据
+    var raw = localStorage.getItem(STORE_KEY) || localStorage.getItem('markpad.v1');
+    if (!raw) return false;
+    var o = JSON.parse(raw);
+    if (!o || !o.markers) return false;
+    S.durationMs = o.durationMs || S.durationMs;
+    S.markers = o.markers || [];
+    S.segments = o.segments || [];
+    S.fps = o.fps || 24;
+    S.base = o.base || 0;
+    S.mode = o.mode || 'ms';
+    S.audioName = o.audioName || '';
+    view.span = S.durationMs; view.start = 0;
+    if (o.audioName) $('fileName').textContent = '上次的谱：' + o.audioName;
+    return true;
+  } catch (e) { return false; }
+}
+
+/* ============================================================
+   交互
+   ============================================================ */
+function timeAt(clientX){
+  var r = waveCv.getBoundingClientRect();
+  return view.start + (clientX - r.left) / Math.max(1, r.width) * view.span;
+}
+// 只在「顶部标记带」抓标记，不跟波形区的点击抢
+function markerAt(clientX, clientY){
+  var r = waveCv.getBoundingClientRect();
+  var x = clientX - r.left, y = clientY - r.top;
+  var inTop = y <= 36;                 // 刻度带 + 三角旗
+  var inBottom = y >= r.height - 22;   // B 的底部菱形
+  var best = null, bd = 8;
+  for (var i = 0; i < S.markers.length; i++){
+    var m = S.markers[i];
+    var mx = (m.t - view.start) / Math.max(1, view.span) * r.width;
+    var d = Math.abs(mx - x);
+    if (d >= bd) continue;
+    if (!inTop && !(m.type === 'B' && inBottom)) continue;
+    bd = d; best = m;
+  }
+  return best;
+}
+
+var curCursor = '';
+function setCursor(c){ if (c !== curCursor){ curCursor = c; waveCv.style.cursor = c; } }
+
+var drag = null;
+waveCv.addEventListener('pointerdown', function(e){
+  try { waveCv.setPointerCapture(e.pointerId); } catch (err) {}
+
+  if (e.button === 2){          // 右键：平移视窗
+    e.preventDefault();
+    drag = { mode: 'pan', moved: false, startX: e.clientX, startView: view.start };
+    setCursor('grabbing');
+    return;
+  }
+  if (e.button !== 0) return;
+
+  var mk = markerAt(e.clientX, e.clientY);
+  if (mk){                      // 左键点在顶部标记上：选中 / 拖动
+    pushUndo();
+    drag = { mode: 'marker', mk: mk, moved: false, startX: e.clientX };
+    if (mk.type === 'A'){
+      // 段落点不许越过相邻的段落点（否则大小段的归属会悄悄变）
+      var As = S.markers.filter(function(m){ return m.type === 'A'; })
+                         .sort(function(a, b){ return a.t - b.t; });
+      var ai = -1;
+      for (var z = 0; z < As.length; z++) if (As[z].id === mk.id) ai = z;
+      drag.lo = ai > 0 ? As[ai - 1].t + 1 : 0;
+      drag.hi = (ai >= 0 && ai < As.length - 1) ? As[ai + 1].t - 1 : S.durationMs;
+    }
+    ui.selMarker = mk;
+    skipMarkerId = mk.id;
+    drawAll();                  // 只重建一次：把被拖的这个从静态层里挖掉
+    renderFoot();
+    return;
+  }
+
+  // 左键点空白：播放条立刻钉到这里，按住拖就是擦洗
+  drag = { mode: 'scrub', moved: false, startX: e.clientX };
+  if (player.playing) pause();
+  seek(timeAt(e.clientX));
+});
+
+waveCv.addEventListener('pointermove', function(e){
+  if (!drag){
+    setCursor(markerAt(e.clientX, e.clientY) ? 'ew-resize' : 'crosshair');
+    return;
+  }
+  beginFast();
+  var dx = e.clientX - drag.startX;
+  if (Math.abs(dx) > 3) drag.moved = true;
+  if (drag.mode === 'marker'){
+    var nt = clamp(Math.round(timeAt(e.clientX)), 0, S.durationMs);
+    if (drag.lo != null && (nt < drag.lo || nt > drag.hi)){
+      // 越过邻居了：不动它，只提示（提示做节流，免得刷屏）
+      var nowT = performance.now();
+      if (!drag.warnedAt || nowT - drag.warnedAt > 900){
+        drag.warnedAt = nowT;
+        toast('段落点不能越过相邻的段落点，已退回');
+      }
+      return;
+    }
+    drag.mk.t = nt;
+    queueLive();               // 不排序、不重建，松手再收尾
+  } else if (drag.mode === 'scrub'){
+    var t = clamp(Math.round(timeAt(e.clientX)), 0, S.durationMs);
+    S.pos = t;
+    var vs = view.start;
+    ensureVisible(t);
+    if (view.start !== vs) queueCanvas(); else queueLive();
+    syncClock();
+  } else if (drag.mode === 'pan' && drag.moved){
+    player.follow = false;
+    var r = waveCv.getBoundingClientRect();
+    var mpp = view.span / Math.max(1, r.width);
+    view.start = clamp(drag.startView - dx * mpp, 0, Math.max(0, S.durationMs - view.span));
+    queueCanvas();
+  }
+});
+
+waveCv.addEventListener('pointerup', function(e){
+  var d = drag; drag = null;
+  setCursor('crosshair');
+  if (!d) return;
+  if (d.mode === 'marker'){
+    skipMarkerId = null;
+    if (d.moved){
+      sortMarkers(S); sortSegments(S);
+      render(); save();
+    } else {
+      // 点选：交给 selectA / seek 自己重画，别多一次重建
+      if (d.mk.type === 'A') selectA(d.mk);
+      else seek(d.mk.t);
+    }
+    return;
+  }
+  if (d.mode === 'pan'){ render(); return; }   // 平移结束才刷一次列表
+  save();                                      // 擦洗收尾
+});
+
+waveCv.addEventListener('wheel', function(e){
+  e.preventDefault();
+  var r = waveCv.getBoundingClientRect();
+  var anchor = view.start + (e.clientX - r.left) / Math.max(1, r.width) * view.span;
+  if (e.shiftKey){
+    // Shift+滚轮：横向平移（备用）
+    player.follow = false;
+    var dpx = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY);
+    view.start = clamp(view.start + dpx * (view.span / Math.max(1, r.width)) * 2.2,
+                       0, Math.max(0, S.durationMs - view.span));
+    queueCanvas();
+    return;
+  }
+  // 滚轮 = 缩放，向上放大（和 AE / Figma 一致）
+  beginFast();
+  zoomAt(anchor, view.span * Math.exp(e.deltaY * 0.0022));
+}, { passive: false });
+
+waveCv.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+ovCv.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+
+// 概览条：按住拖 = 平移视窗
+var ovDrag = false;
+function ovPan(clientX){
+  player.follow = false;
+  beginFast();
+  var r = ovCv.getBoundingClientRect();
+  var t = (clientX - r.left) / Math.max(1, r.width) * S.durationMs;
+  view.start = clamp(t - view.span / 2, 0, Math.max(0, S.durationMs - view.span));
+  queueCanvas();
+}
+ovCv.addEventListener('pointerdown', function(e){
+  ovDrag = true;
+  try { ovCv.setPointerCapture(e.pointerId); } catch (err) {}
+  ovPan(e.clientX);
+});
+ovCv.addEventListener('pointermove', function(e){ if (ovDrag) ovPan(e.clientX); });
+ovCv.addEventListener('pointerup', function(){ ovDrag = false; });
+ovCv.addEventListener('pointercancel', function(){ ovDrag = false; });
+
+function zoomAt(anchor, newSpan){
+  player.follow = false;
+  var frac = (anchor - view.start) / view.span;
+  var ns = clamp(newSpan, 20, S.durationMs);
+  view.start = clamp(anchor - frac * ns, 0, Math.max(0, S.durationMs - ns));
+  view.span = ns;
+  queueCanvas();               // 合并到一帧，别每个 wheel 事件都全量重画
+}
+function zoom(k){ zoomAt(Math.min(S.durationMs, view.start + view.span / 2), view.span * k); }
+function fitView(){ view.start = 0; view.span = S.durationMs; drawAll(); }
+
+/* ---- A 选择 / 成段 ---- */
+function selectA(mk){
+  if (!ui.pendA){
+    ui.pendA = mk; ui.selMarker = mk;
+    renderLists(); drawAll(); save();
+    return;
+  }
+  if (ui.pendA === mk){
+    ui.pendA = null; ui.selMarker = null;
+    renderLists(); drawAll(); save();
+    return;
+  }
+  pushUndo();
+  var r = makeSegment(S, ui.pendA.id, mk.id);
+  var prev = ui.pendA;
+  ui.pendA = null; ui.selMarker = null;
+  if (r.ok){
+    ui.selectedSeg = S.segments.filter(function(s){ return s.id === r.id; })[0] || null;
+    toast('成段 ' + fmt(Math.min(prev.t, mk.t)) + ' → ' + fmt(Math.max(prev.t, mk.t)));
+  } else if (r.reason === 'exists') toast('这一段已经存在了');
+  else if (r.reason === 'same') toast('同一个 A 不能成段');
+  else toast('成段失败：' + r.reason);
+  render(); save();
+}
+
+/* ---- 列表点击 ---- */
+$('segList').addEventListener('click', function(e){
+  var row = e.target.closest('.row');
+  if (!row) return;
+
+  if (row.classList.contains('gap')){
+    var gs = Number(row.dataset.gapS);
+    if (player.playing) pause();
+    seek(gs);
+    ensureVisible(gs); drawAll();
+    return;
+  }
+
+  var seg = S.segments.filter(function(s){ return s.id === row.dataset.id; })[0];
+  if (!seg) return;
+  var act = e.target.dataset.act;
+
+  if (act === 'exp'){
+    ui.openBig[seg.id] = !ui.openBig[seg.id];
+    renderSegList();
+    return;
+  }
+
+  if (act === 'state'){
+    pushUndo();
+    var i = STATE_ORDER.indexOf(seg.state);
+    seg.state = STATE_ORDER[(i + 1) % STATE_ORDER.length];
+    ui.selectedSeg = seg;
+    renderLists(); drawAll(); save();
+    return;
+  }
+  if (act === 'del'){
+    pushUndo();
+    S.segments = S.segments.filter(function(s){ return s.id !== seg.id; });
+    if (ui.selectedSeg === seg) ui.selectedSeg = null;
+    render(); save();
+    return;
+  }
+  if (act === 'name') return;
+  ui.selectedSeg = seg;
+  var tt = segTimes(S, seg);
+  if (tt){ if (player.playing) pause(); seek(tt.s); ensureVisible(tt.s); }
+  renderLists(); drawAll();
+});
+
+$('segList').addEventListener('input', function(e){
+  if (e.target.dataset.act !== 'name') return;
+  var row = e.target.closest('.row');
+  var seg = S.segments.filter(function(s){ return s.id === row.dataset.id; })[0];
+  if (seg){ seg.name = e.target.value; save(); renderDetail(); }
+});
+
+function bindMarkerList(id, type){
+  var box = $(id);
+  box.addEventListener('click', function(e){
+    var row = e.target.closest('.row');
+    if (!row) return;
+    var mk = S.markers.filter(function(m){ return m.id === row.dataset.id; })[0];
+    if (!mk) return;
+    var act = e.target.dataset.act;
+    if (act === 'del'){
+      pushUndo();
+      removeMarker(S, mk.id);
+      if (ui.selMarker === mk) ui.selMarker = null;
+      if (ui.pendA === mk) ui.pendA = null;
+      render(); save();
+      return;
+    }
+    if (act === 'label') return;
+    ui.selMarker = mk;
+    if (type === 'A') selectA(mk);
+    else { if (player.playing) pause(); seek(mk.t); renderFoot(); drawAll(); }
+  });
+  box.addEventListener('input', function(e){
+    if (e.target.dataset.act !== 'label') return;
+    var row = e.target.closest('.row');
+    var mk = S.markers.filter(function(m){ return m.id === row.dataset.id; })[0];
+    if (mk){ mk.label = e.target.value; save(); drawAll(); }
+  });
+}
+bindMarkerList('aList', 'A');
+bindMarkerList('bList', 'B');
+
+/* ---- 工具条 ---- */
+$('btnPlay').addEventListener('click', togglePlay);
+$('btnToStart').addEventListener('click', function(){ if (player.playing) pause(); seek(0); });
+$('btnZoomIn').addEventListener('click', function(){ zoom(0.6); });
+$('btnZoomOut').addEventListener('click', function(){ zoom(1 / 0.6); });
+$('btnFit').addEventListener('click', fitView);
+
+$('btnAuto').addEventListener('click', function(){
+  pushUndo();
+  var r = autoSegments(S);
+  if (!r.total){ toast('至少要有两个段落点'); return; }
+  toast('生成 ' + r.made + ' 段' + (r.skipped ? '，跳过 ' + r.skipped + ' 个已存在' : ''));
+  render(); save();
+});
+
+Array.prototype.forEach.call(document.querySelectorAll('.tab[data-filter]'), function(b){
+  b.addEventListener('click', function(){
+    Array.prototype.forEach.call(document.querySelectorAll('.tab[data-filter]'), function(x){ x.classList.remove('on'); });
+    b.classList.add('on');
+    ui.filter = b.dataset.filter;
+    renderSegList();
+  });
+});
+
+$('search').addEventListener('input', function(e){ ui.q = e.target.value; renderSegList(); });
+
+$('isolate').addEventListener('change', function(e){
+  ui.isolate = e.target.checked;
+  renderLists(); drawAll();
+});
+
+$('posInput').addEventListener('keydown', function(e){
+  if (e.key !== 'Enter') return;
+  var t = parsePos(e.target.value, S.fps, S.mode);
+  if (t == null){ toast(S.mode === 'tc' ? '时码看不懂，用 00:12:08（分:秒:帧）' : '时间码看不懂，用 00:12.345'); return; }
+  if (player.playing) pause();
+  seek(t);
+  e.target.blur();
+});
+
+$('durInput').addEventListener('change', function(e){
+  var t = parseTime(e.target.value);
+  if (t == null || t < 1000){ toast('时长至少 1 秒'); render(); return; }
+  pushUndo();
+  S.durationMs = t;
+  S.markers.forEach(function(m){ if (m.t > S.durationMs) m.t = S.durationMs; });
+  sortMarkers(S); sortSegments(S);
+  view.span = Math.min(view.span, S.durationMs);
+  view.start = clamp(view.start, 0, Math.max(0, S.durationMs - view.span));
+  render(); save();
+});
+
+$('fpsInput').addEventListener('change', function(e){
+  var v = parseFloat(e.target.value);
+  if (!(v > 0) || v > 1000){ toast('帧率要大于 0'); render(); return; }
+  pushUndo();
+  S.fps = v;
+  render(); save();
+});
+
+$('rateSel').addEventListener('change', function(e){ setRate(parseFloat(e.target.value)); });
+
+$('hiRes').addEventListener('change', function(e){
+  HI = e.target.checked;
+  CWS = 0;                        // 强制按新像素比重建画布
+  render();
+  toast(HI ? '高清波形（高分屏可能变卡）' : '标准画质（1x，最顺）');
+});
+
+$('baseSel').addEventListener('change', function(e){
+  pushUndo();
+  S.base = Number(e.target.value) || 0;
+  render(); save();
+});
+
+Array.prototype.forEach.call($('modeSeg').children, function(b){
+  b.addEventListener('click', function(){
+    S.mode = b.dataset.mode;
+    render(); save();
+  });
+});
+
+/* ---- 文件 ---- */
+$('audioFile').addEventListener('change', function(e){ loadAudioFile(e.target.files[0]); e.target.value = ''; });
+$('jsonFile').addEventListener('change', function(e){ loadProject(e.target.files[0]); e.target.value = ''; });
+
+function download(name, text, mime){
+  var blob = new Blob([text], { type: mime || 'application/json' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+}
+
+function projectJson(){
+  return JSON.stringify({
+    app: 'markpad', version: 2,
+    durationMs: S.durationMs,
+    fps: S.fps, base: S.base, mode: S.mode,
+    audioName: S.audioName || '',
+    markers: S.markers,
+    segments: S.segments
+  }, null, 2);
+}
+
+$('btnSave').addEventListener('click', function(){
+  download('markpad-project.json', projectJson());
+  toast('已导出工程 JSON');
+});
+
+$('btnCues').addEventListener('click', function(){
+  if (!S.segments.length){ toast('还没有段落'); return; }
+  var onlyDone = confirm('只导出「已完成」的段落？\n\n确定 = 只导出已完成\n取消 = 全部导出');
+  var obj = exportCues(S, S.fps, onlyDone);
+  download('cues.json', JSON.stringify(obj, null, 2));
+  toast('已导出 ' + obj.cues.length + ' 段（' + S.fps + ' fps）');
+});
+
+// 给 AI / 脚本用：自带字段说明，别人拿到不用问我
+function aiPayload(){
+  var fps = S.fps, base = S.base;
+  var A = [], B = [];
+  S.markers.forEach(function(m){
+    var rec = { id: m.id, ms: m.t, frame: frameAt(m.t, fps, base), label: m.label || '' };
+    (m.type === 'A' ? A : B).push(rec);
+  });
+  var segs = [];
+  S.segments.forEach(function(sg){
+    var f = segFrames(S, sg, fps, base);
+    if (!f) return;
+    var kind = segKind(S, sg);
+    var parent = null;
+    if (kind === 'small'){
+      for (var i = 0; i < S.segments.length; i++){
+        var big = S.segments[i];
+        if (big.id === sg.id || segKind(S, big) !== 'big') continue;
+        var kids = bigChildren(S, big);
+        for (var k = 0; k < kids.length; k++) if (kids[k].id === sg.id) parent = big.id;
+      }
+    }
+    segs.push({
+      id: sg.id, kind: kind, parentId: parent, name: sg.name || '',
+      startMs: f.s, endMs: f.e,
+      startFrame: f.f0, endFrame: f.f1, lastFrame: f.last, frameCount: f.count,
+      state: kind === 'big' ? bigState(S, sg) : sg.state
+    });
+  });
+  segs.sort(function(x, y){ return x.startMs - y.startMs; });
+  var gs = gaps(S, 60), t = topLevelStats(S);
+  return {
+    tool: 'MarkPad', formatVersion: 1,
+    conventions: {
+      time: '所有时间单位是毫秒整数；0 ms = 第 0 帧（AE 基准）或第 1 帧（Blender 基准）',
+      frameFormula: 'frame = round(ms * fps / 1000) + frameBase',
+      segmentInterval: '半开区间 [startMs, endMs)：endFrame 是下一段的首帧；frameCount = endFrame - startFrame',
+      points: 'paragraphPoints = A 段落点（划分段落）；densePoints = S 密集点（短时间内的鼓点）',
+      kind: 'small = 相邻两个段落点之间；big = 跨过 2 个以上段落点，收纳其范围内的小段',
+      bigState: '收纳的小段全未做（或无小段）→ todo；全部存在且全完成 → done；其余 → doing',
+      stateEnum: ['todo 未做', 'doing 在做', 'done 已完成']
+    },
+    fps: fps, frameBase: base, durationMs: S.durationMs,
+    audioName: S.audioName || (audio ? audio.name : ''),
+    paragraphPoints: A,
+    densePoints: B,
+    segments: segs,
+    gaps: gs.map(function(g){ return { startMs: g.s, endMs: g.e }; }),
+    stats: {
+      segments: t.total, todo: t.todo, doing: t.doing, done: t.done,
+      coveragePct: Math.round(t.cover * 100)
+    }
+  };
+}
+
+// 卡点表：MAD 真正要抄进软件的是这些点
+function pointsCsv(){
+  var B = S.markers.filter(function(m){ return m.type === 'B'; })
+                   .sort(function(a, b){ return a.t - b.t; });
+  var head = ['序号', '毫秒', '帧号', '时码(分:秒:帧)', '备注'];
+  var lines = [head.join(',')];
+  B.forEach(function(m, i){
+    var note = '"' + String(m.label || '').replace(/"/g, '""') + '"';
+    lines.push([i + 1, m.t, frameAt(m.t, S.fps, S.base), tc(m.t, S.fps), note].join(','));
+  });
+  return { count: B.length, csv: lines.join('\r\n') };
+}
+
+$('btnPoints').addEventListener('click', function(){
+  var r = pointsCsv();
+  if (!r.count){ toast('还没有密集点'); return; }
+  download('dense-points.csv', '\ufeff' + r.csv, 'text/csv;charset=utf-8');
+  toast('已导出 ' + r.count + ' 个卡点');
+});
+
+$('btnAi').addEventListener('click', function(){
+  var p = aiPayload();
+  download('markpad-ai.json', JSON.stringify(p, null, 2));
+  toast('已导出：' + p.segments.length + ' 段 / ' + p.paragraphPoints.length + ' 个段落点');
+});
+
+$('btnCsv').addEventListener('click', function(){
+  var rows = exportRows(S, S.fps, S.base);
+  if (!rows.length){ toast('还没有段落'); return; }
+  download('segments.csv', '\ufeff' + toCsv(rows), 'text/csv;charset=utf-8');
+  toast('已导出 ' + rows.length + ' 行（含首尾帧）');
+});
+
+$('btnClear').addEventListener('click', function(){
+  if (!confirm('清空所有标记和段落？（音频不受影响）')) return;
+  pushUndo();
+  S.markers = []; S.segments = [];
+  ui.pendA = null; ui.selMarker = null; ui.selectedSeg = null;
+  render(); save();
+});
+
+function loadProject(file){
+  if (!file) return;
+  file.text().then(function(txt){
+    var o = JSON.parse(txt);
+    if (!o || !Array.isArray(o.markers)) throw new Error('不像是 MarkPad 工程');
+    pushUndo();
+    S.markers = o.markers;
+    S.segments = o.segments || [];
+    if (o.durationMs) S.durationMs = o.durationMs;
+    if (o.fps) S.fps = o.fps;
+    if (o.base != null) S.base = o.base;
+    if (o.mode) S.mode = o.mode;
+    S.audioName = o.audioName || S.audioName || '';
+    sortMarkers(S); sortSegments(S);
+    view.start = 0; view.span = S.durationMs;
+    S.pos = 0;
+    ui.pendA = null; ui.selMarker = null; ui.selectedSeg = null;
+    render(); save();
+    toast('已载入工程');
+    if (S.audioName){
+      restoreAudio(S.audioName).then(function(r){
+        if (r === 'ok') toast('音频也自动装上了：' + S.audioName);
+        else if (r === 'mismatch') toast('工程里的音频是「' + S.audioName + '」，本机存的不是它，请手动加载');
+        else toast('标记载入完成；本机没存「' + S.audioName + '」，请点「加载音频」');
+      });
+    }
+  }).catch(function(e){ toast('载入失败：' + e.message); });
+}
+
+/* ---- 拖放 ---- */
+var drop = $('drop');
+window.addEventListener('dragover', function(e){ e.preventDefault(); drop.classList.add('on'); });
+window.addEventListener('dragleave', function(e){ if (!e.relatedTarget) drop.classList.remove('on'); });
+window.addEventListener('drop', function(e){
+  e.preventDefault(); drop.classList.remove('on');
+  var f = e.dataTransfer.files[0];
+  if (!f) return;
+  if (/\.json$/i.test(f.name)) loadProject(f);
+  else if (/^audio\//.test(f.type) || /\.(wav|mp3|flac|ogg|m4a|aac|aiff?)$/i.test(f.name)) loadAudioFile(f);
+  else toast('不认识这个文件类型');
+});
+
+/* ---- 键盘 ---- */
+window.addEventListener('keydown', function(e){
+  var tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable){
+    if (e.key === 'Escape') e.target.blur();
+    return;
+  }
+  var mod = e.ctrlKey || e.metaKey;
+
+  if (mod && e.key.toLowerCase() === 'z'){ e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && e.key.toLowerCase() === 'y'){ e.preventDefault(); redo(); return; }
+
+  switch (e.key){
+    case ' ': e.preventDefault(); togglePlay(); break;
+    case 'a': case 'A': e.preventDefault(); tapMarker('A'); break;
+    case 's': case 'S': e.preventDefault(); tapMarker('B'); break;
+    case 'ArrowLeft':
+      e.preventDefault(); if (player.playing) pause();
+      seek(S.pos - (mod ? 1 : e.shiftKey ? 100 : 10)); break;
+    case 'ArrowRight':
+      e.preventDefault(); if (player.playing) pause();
+      seek(S.pos + (mod ? 1 : e.shiftKey ? 100 : 10)); break;
+    case 'Delete': case 'Backspace':
+      if (!ui.selMarker && ui.selectedSeg){
+        e.preventDefault();
+        pushUndo();
+        var gone = ui.selectedSeg;
+        S.segments = S.segments.filter(function(x){ return x.id !== gone.id; });
+        ui.selectedSeg = null;
+        render(); save();
+        toast('已删除段落');
+        break;
+      }
+      if (ui.selMarker){
+        e.preventDefault(); pushUndo();
+        removeMarker(S, ui.selMarker.id);
+        if (ui.pendA === ui.selMarker) ui.pendA = null;
+        ui.selMarker = null;
+        render(); save();
+      }
+      break;
+    case 'n': case 'N': {
+      var seg = nextTodo(S, S.pos);
+      if (!seg){ toast('没有未完成的段落了'); break; }
+      ui.selectedSeg = seg;
+      var tt = segTimes(S, seg);
+      if (tt){ if (player.playing) pause(); seek(tt.s); ensureVisible(tt.s); }
+      renderLists(); drawAll();
+      toast('跳到 ' + (seg.name || '未命名') + ' @ ' + fmt(tt.s));
+      break;
+    }
+    case '1': case '2': case '3':
+      if (ui.selectedSeg){
+        pushUndo();
+        ui.selectedSeg.state = STATE_ORDER[Number(e.key) - 1];
+        renderLists(); drawAll(); save();
+      }
+      break;
+    case '[': case ']': {
+      var ri = RATES.indexOf(player.rate);
+      if (ri < 0) ri = 2;
+      ri = e.key === ']' ? Math.min(RATES.length - 1, ri + 1) : Math.max(0, ri - 1);
+      setRate(RATES[ri]);
+      toast('倍速 ' + RATES[ri] + '×');
+      break;
+    }
+    case 't': case 'T':
+      S.mode = (S.mode === 'tc') ? 'ms' : 'tc';
+      render(); save();
+      toast(S.mode === 'tc' ? '时码视图' : '毫秒视图');
+      break;
+    case 'p': case 'P': showHud = !showHud; drawLive(); break;
+    case 'f': case 'F': fitView(); break;
+    case 'Escape':
+      ui.pendA = null; ui.selMarker = null;
+      renderLists(); drawAll();
+      break;
+    case '?':
+      toast('A 段落点 · S 密集点 · 点两行 A 成段 · 左键定位 · 右键平移 · 滚轮缩放 · T 切时码');
+      break;
+  }
+});
+
+function tapMarker(type){
+  pushUndo();
+  var r = addMarker(S, type, position());
+  if (r.ok){
+    var mk = S.markers.filter(function(m){ return m.id === r.id; })[0];
+    if (type === 'A' && ui.pendA && ui.pendA.id !== r.id){
+      var prev = ui.pendA;
+      ui.pendA = null;
+      var seg = makeSegment(S, prev.id, r.id);
+      if (seg.ok){
+        ui.selectedSeg = S.segments.filter(function(s){ return s.id === seg.id; })[0] || null;
+        toast('成段 ' + fmt(Math.min(prev.t, mk.t)) + ' → ' + fmt(Math.max(prev.t, mk.t)) + ' · ' + segFrames(S, ui.selectedSeg, S.fps, S.base).count + ' 帧');
+      }
+    } else {
+      toast((type === 'A' ? '段落点 ' : '密集点 ') + fmt(mk.t) + ' · f' + showFrame(mk.t));
+    }
+  } else if (r.reason === 'dup'){
+    toast('这里已经有一个 ' + type + ' 了');
+  }
+  render(); save();
+}
+
+/* ---- 尺寸 ---- */
+var rzTimer = null;
+window.addEventListener('resize', function(){
+  clearTimeout(rzTimer);
+  rzTimer = setTimeout(drawAll, 60);
+});
+window.addEventListener('beforeunload', function(){ if (player.playing) pause(); });
+
+/* ============================================================
+   启动
+   ============================================================ */
+function savedSummary(){
+  try {
+    var raw = localStorage.getItem(STORE_KEY) || localStorage.getItem('markpad.v1');
+    if (!raw) return null;
+    var o = JSON.parse(raw);
+    if (!o || !o.markers || !o.markers.length) return null;
+    return { segs: (o.segments || []).length, dur: o.durationMs || 0 };
+  } catch (e) { return null; }
+}
+
+$('btnResume').addEventListener('click', function(){
+  if (!loadSaved()){ toast('没有可恢复的记录'); return; }
+  this.style.display = 'none';
+  render(); save();
+  if (!S.audioName){ toast('已恢复上次的标记'); return; }
+  toast('恢复标记…正在找音频');
+  restoreAudio(S.audioName).then(function(r){
+    if (r === 'ok') toast('标记和音频都回来了');
+    else if (r === 'mismatch') toast('存的音频和这份工程对不上，请手动加载：' + S.audioName);
+    else toast('标记已恢复；这份音频不在本机，请点「加载音频」');
+  });
+});
+
+(function boot(){
+  // 启动永远是一张白纸；上一轮的记录留在「继续上次」里，不自动塞回来
+  S.durationMs = 180000;
+  view.span = S.durationMs; view.start = 0;
+  render();
+  var summ = savedSummary();
+  if (summ){
+    var b = $('btnResume');
+    b.style.display = '';
+    b.textContent = '继续上次（' + summ.segs + ' 段 · ' + fmt(summ.dur) + '）';
+  }
+  if (location.protocol === 'file:'){
+    toast('file:// 下浏览器禁止加载 AudioWorklet，倍速不可用；要用倍速请双击「启动 MarkPad.bat」');
+  } else {
+    toast('按 A 打段落点，按 S 打密集点；左键定位、右键拖动画布、滚轮缩放');
+  }
+})();
+</script>
+</body>
+</html>
